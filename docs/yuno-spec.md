@@ -3739,3 +3739,25 @@ Journal, Créer, Missions (nom provisoire), Réseau, Calendrier. Prochaine
 - **La pellicule de la vue « une photo » porte toute la liste et défile** (26 novembre 2026, demande de Noé) : trackpad, ou molette qui glisse de côté ; elle garde sa place d'un redessin à l'autre. **Revenir à la grille la ramène sur la photo regardée**, ou sur la couverture de sa rafale repliée.
 - **À l'import, on choisit la qualité : « Compressée » ou « Originale 14 j »** (26 novembre 2026, demande de Noé). Compressée, c'est l'import d'avant (2160 px). Originale : le JPEG part tel quel, `photos.originale_jusqu_au` porte la date des 14 jours, puis le hub le remplace par sa version compressée — sous une nouvelle clé, la photo ET ses carrousels repointés, l'original effacé. Le Worker ne sait pas réduire une image : c'est le hub qui le fait, en arrière-plan, **sur ordinateur seulement** (un original pèse 10 à 20 Mo) ; ce qui n'est pas fait attend la prochaine ouverture. **On reste sous les 10 Go** (décision de Noé) : un original qui ne tient pas, à l'import ou à l'envoi, part compressé, et la fin du lot le dit. Un fichier non JPEG part toujours compressé. Les photos d'avant ne bougent pas. Le choix se garde sur l'appareil (`pht-qualite`).
 - **La place dit aussi ce qui va se libérer** (26 novembre 2026, demande de Noé). **Au repos, seule la barre « sur 10 Go » se voit ; un clic dessus déplie le détail**, et il reste ouvert d'un redessin à l'autre. La jauge a deux teintes — les photos compressées, les originaux (en or) — et des lignes : photos compressées (nombre, poids), photos originales, vignettes et carrousels, libre (et, au survol, combien de photos y tiennent encore). Dès qu'il y a des originaux : ceux à compresser maintenant, les échéances par jour (« dans 3 jours · 72 photos · 895 Mo »), et ce qu'ils pèseront compressés — estimé sur le poids moyen des photos déjà compressées — donc ce qu'ils rendront.
+
+### La fiche d'un match mène à ses photos et à son carrousel (27 novembre 2026)
+
+**Demande de Noé** : *« il faut ajouter le lien vers la photothèque du match et
+le carrousel s'il y en a un dans les fiches de match »*.
+
+- **Un bloc « Photos et carrousel »**, entre la préparation et la prestation,
+  qui MONTRE avant de nommer (seconde demande : *« plutôt que juste une phrase
+  jaune, mets des aperçus avec les photos »*) :
+  - **l'album du match** en bande de six photos — les mieux notées d'abord —,
+    qui s'efface à droite parce qu'il y en a d'autres ; il ouvre
+    `#yuno/phototheque/<id>` ;
+  - **chaque carrousel** en couverture 4:5 posée sur une pile de deux cartes, la
+    même couverture que dans la liste des carrousels, avec ses slides et ses
+    médias ;
+  - sans photo, une tuile pointillée mène à l'import.
+  - Les deux images partagent une hauteur ; sur téléphone l'album prend la
+    largeur et le carrousel passe en ligne sous lui.
+- **Deux lectures légères** (`liensDuMatch`, js/api.js) : un compte et quelques
+  lignes, jamais la réserve entière. Elles se font après le rendu et se gardent
+  dix secondes par match : la fiche se redessine à chaque geste, et relire à
+  chaque fois ferait clignoter le bloc.

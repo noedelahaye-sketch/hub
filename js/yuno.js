@@ -16,6 +16,7 @@
 // Une idée est une publication sans date : même table, deux vues.
 
 import * as api from './api.js';
+import { adressesDe } from './photos-cloud.js';
 import {
   construireFormulaire,
   construireFenetre,
@@ -1500,8 +1501,72 @@ function vueEvenement(etat) {
         ${feuilles.length ? '' : '<p class="discret">Aucune préparation liée.</p>'}
         ${bilanDeLaSortie(sortie, etat.preparations)}
       </section>
+      <section class="bloc" data-liens-match="${echapper(sortie.id)}">${gabaritLiensDuMatch(sortie.id)}</section>
       ${commande ? `<section class="bloc"><h2>Prestation liée</h2><p>${echapper(commande.titre ?? 'Prestation')} · ${echapper(commande.statut ?? '')}</p><a href="#yuno/missions">Gérer la prestation</a></section>` : ''}
     </article>${pied()}`;
+}
+
+// LES PHOTOS ET LE CARROUSEL DU MATCH (27 novembre 2026, demande de Noé) : la
+// fiche mène à l'album du match dans la photothèque et aux carrousels qui lui
+// sont rattachés. Lus après le rendu et gardés par match : la fiche se
+// redessine à chaque geste, et une seconde lecture ferait clignoter le bloc.
+const liensDesMatchs = new Map();
+
+function gabaritLiensDuMatch(id) {
+  const liens = liensDesMatchs.get(id);
+  const titre = '<h2>Photos et carrousel</h2>';
+  if (!liens) return `${titre}<div class="match-atelier"><span class="match-album match-attente" aria-hidden="true"></span></div>`;
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  const vignette = (url) => url
+    ? `<img src="${echapper(url)}" alt="" loading="lazy" decoding="async">` : '';
+  const album = liens.photos
+    ? `<a class="match-album" href="#yuno/phototheque/${echapper(id)}">
+        <span class="match-bande">${liens.apercus.slice(0, 6).map((p) => `<span>${vignette(liens.adresses[p.cle])}</span>`).join('')}</span>
+        <span class="match-legende"><strong>Album du match</strong><span>${pluriel(liens.photos, 'photo')}</span>${FLECHE_DROITE}</span>
+      </a>`
+    : `<a class="match-album match-vide" href="#yuno/phototheque">
+        <span class="match-legende"><strong>Aucune photo du match</strong><span>Importer dans la photothèque</span>${FLECHE_DROITE}</span>
+      </a>`;
+  const carrousels = liens.carrousels.map((c) => {
+    const n = (c.medias ?? []).length;
+    const dansLePost = (c.selection ?? []).length;
+    return `<a class="match-carrousel" href="#yuno/carrousel/${echapper(c.id)}">
+        <span class="match-couverture">${vignette(liens.adresses[couvertureDuCarrousel(c)?.cle]) || ''}</span>
+        <span class="match-legende"><strong>${echapper(c.nom || 'Carrousel')}</strong><span>${dansLePost ? `${pluriel(dansLePost, 'slide')} · ` : ''}${pluriel(n, 'média')}</span>${FLECHE_DROITE}</span>
+      </a>`;
+  }).join('');
+  return `${titre}<div class="match-atelier">${album}${carrousels}</div>`;
+}
+
+const FLECHE_DROITE = `<svg class="match-fleche" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+
+// La couverture d'un carrousel : la première photo du post, sinon la première
+// importée — la règle de la liste des carrousels.
+function couvertureDuCarrousel(c) {
+  const photos = (c.medias ?? []).filter((m) => m.genre === 'photo' && m.cle);
+  return photos.find((m) => m.id === (c.selection ?? [])[0])
+    ?? photos.find((m) => (c.selection ?? []).includes(m.id)) ?? photos[0] ?? null;
+}
+
+async function remplirLesLiensDuMatch(section) {
+  const bloc = section.querySelector('[data-liens-match]');
+  if (!bloc) return;
+  const id = bloc.dataset.liensMatch;
+  // Un rendu par geste : on ne relit que si la dernière lecture date un peu.
+  if (Date.now() - (liensDesMatchs.get(id)?.lu ?? 0) < 10000) return;
+  try {
+    const liens = await api.liensDuMatch(id);
+    const cles = [...liens.apercus.map((p) => p.cle),
+      ...liens.carrousels.map((c) => couvertureDuCarrousel(c)?.cle)].filter(Boolean);
+    const signees = cles.length ? await adressesDe(cles).catch(() => ({})) : {};
+    liens.adresses = Object.fromEntries(Object.entries(signees).map(([cle, a]) => [cle, a.vignette]));
+    liensDesMatchs.set(id, { ...liens, lu: Date.now() });
+  } catch {
+    bloc.innerHTML = '<h2>Photos et carrousel</h2><p class="discret">Impossible de lire la photothèque pour l\'instant.</p>';
+    return;
+  }
+  section.querySelectorAll(`[data-liens-match="${CSS.escape(id)}"]`).forEach((b) => { b.innerHTML = gabaritLiensDuMatch(id); });
 }
 
 function fenetreMoment(etat) {
@@ -6913,7 +6978,7 @@ export default {
       const pret = pretPour(etat.vue);
 
       if (!pret) section.innerHTML = squelette(etat.vue);
-      else if (etat.vue === 'evenement') section.innerHTML = vueEvenement(etat);
+      else if (etat.vue === 'evenement') { section.innerHTML = vueEvenement(etat); remplirLesLiensDuMatch(section); }
       else if (etat.vue === 'journal') section.innerHTML = vueJournal(etat);
       else if (etat.vue === 'creer') section.innerHTML = vueCreer(etat);
       else if (etat.vue === 'banque') section.innerHTML = vueBanque(etat);

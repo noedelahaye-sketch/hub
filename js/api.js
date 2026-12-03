@@ -3123,6 +3123,22 @@ export async function lireCarrousel(id) {
   );
 }
 
+// CE QUE LA FICHE D'UN MATCH MONTRE DE L'ATELIER (27 novembre 2026, demande de
+// Noé) : combien de photos la photothèque range sous ce match, et les
+// carrousels qui lui sont rattachés. Deux lectures légères — un compte et
+// quelques lignes —, jamais la réserve entière.
+export async function liensDuMatch(evenementId) {
+  // Les aperçus : les mieux notées d'abord, puis dans l'ordre du match.
+  const [photos, carrousels] = await Promise.all([
+    client.from('photos').select('id, cle', { count: 'exact' }).eq('evenement_id', evenementId)
+      .order('note', { ascending: false, nullsFirst: false }).order('prise_le', { ascending: true }).limit(6),
+    client.from('carrousels').select('id, nom, selection, medias:carrousels_medias(id, cle, genre)')
+      .eq('evenement_id', evenementId).order('modifie_le', { ascending: false }),
+  ]);
+  if (photos.error) throw photos.error;
+  return { photos: photos.count ?? 0, apercus: photos.data ?? [], carrousels: verifier(carrousels) };
+}
+
 export async function creerCarrousel(champs) {
   return verifier(await client.from('carrousels').insert(champs).select().single());
 }
