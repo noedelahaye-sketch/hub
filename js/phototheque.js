@@ -22,7 +22,7 @@
 import * as api from './api.js';
 import { echapper } from './format.js';
 import { bulle, messageCourt, messageAnnulable } from './bulle.js';
-import { enregistrer } from './zip.js';
+import { construireZip, enregistrer } from './zip.js';
 import { envoyerFichier, envoyerVignette, adressesDe, supprimerFichier, placeOccupee } from './photos-cloud.js';
 import { lirePrise } from './exif.js';
 import { relireAuProchainMontage } from './carrousel.js';
@@ -2658,6 +2658,8 @@ function gabaritBarreSelection() {
              title="Retirer"${n ? '' : ' disabled'}>${svg('corbeille')}</button>
            ${n === 1 ? `<button type="button" class="car-icone" data-pht="copier" aria-label="Copier les étiquettes" title="Copier les étiquettes">${svgLr('copier', 17)}</button>` : ''}
            ${n && lr.presse ? `<button type="button" class="car-icone" data-pht="coller" aria-label="Coller les étiquettes : ${echapper(motDeLaPresse())}" title="Coller : ${echapper(motDeLaPresse())}">${svgLr('coller', 17)}</button>` : ''}
+           <button type="button" class="car-icone" data-pht="telecharger-sel" aria-label="Télécharger la sélection"
+             title="${prets && prets.cle === cleDeLaSelection() ? 'Enregistrer' : 'Télécharger'}"${n && !telechargement ? '' : ' disabled'}>${svg('telecharger')}</button>
            ${menuDesParutions(n)}
            <button type="button" class="car-bouton-or" data-pht="trier-sel"${n ? '' : ' disabled'}>Trier</button>`}
     </div>`;
@@ -3706,6 +3708,100 @@ async function telecharger(bouton) {
   }
 }
 
+// TÉLÉCHARGER UNE SÉLECTION (11 décembre 2026, demande de Noé : « il faut que
+// je puisse sélectionner puis télécharger un groupe de photos depuis la
+// photothèque »). Le geste du carrousel, au trait près :
+//   — sur ordinateur, un ZIP — ou la photo seule s'il n'y en a qu'une ;
+//   — sur téléphone, la feuille de partage, pour tout « Enregistrer dans
+//     Photos » d'un coup. Les photos viennent d'en ligne : le premier toucher
+//     les PRÉPARE, le second ouvre la feuille — l'iPhone refuse de l'ouvrir
+//     après une longue attente, il lui faut un geste frais.
+// Ce sont les fichiers tels qu'ils sont rangés : l'original tant qu'il est
+// gardé, la version compressée ensuite.
+let telechargement = false;
+let prets = null; // { cle, fichiers } — ce qui attend le second toucher
+
+const cleDeLaSelection = () => [...etat.selection].sort().join(',');
+
+function nomDuZip(cibles) {
+  const matchs = new Set(cibles.map((p) => p.evenement_id ?? ''));
+  const titre = matchs.size === 1 ? (cibles[0].evenement?.titre ?? '') : '';
+  const propre = titre.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+  return `${propre || 'photos'}-yuno.zip`;
+}
+
+async function telechargerLaSelection(bouton) {
+  if (telechargement) return;
+  const auDoigt = window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare;
+  const cle = cleDeLaSelection();
+
+  if (auDoigt && prets?.cle === cle) {
+    try {
+      await navigator.share({ files: prets.fichiers });
+    } catch (e) {
+      if (e?.name !== 'AbortError') bulle("Ce n'est pas passé", "Le partage n'a pas pu s'ouvrir.", bouton);
+    }
+    return;
+  }
+
+  const cibles = [...etat.selection].map(photo).filter(Boolean);
+  if (!cibles.length) return;
+  if (cibles.some((p) => !p.blob && !(p.cle && p.envoi === 'fait'))) {
+    bulle('Pas encore prêt', 'Certaines photos sont encore en route. Réessaie dans un instant.', bouton);
+    return;
+  }
+
+  const texte = () => hote?.querySelector('[data-pht-barre] .pht-barre-texte');
+  const dire = (t) => { if (texte()) texte().textContent = t; };
+  telechargement = true;
+  prets = null;
+  majBarreSelection();
+  try {
+    await signer(cibles.filter((p) => !p.blob));
+    const pris = new Map();
+    const fichiers = [];
+    for (const [k, p] of cibles.entries()) {
+      dire(`Préparation… ${Math.floor((k / cibles.length) * 100)} %`);
+      let blob = p.blob;
+      if (!blob) {
+        if (!p.url) throw new Error(`${p.nom} : adresse absente`);
+        const r = await fetch(p.url);
+        if (!r.ok) throw new Error(`${p.nom} : ${r.status}`);
+        blob = await r.blob();
+      }
+      // Deux matchs peuvent porter une photo du même nom : le ZIP n'en
+      // garderait qu'une.
+      const base = p.nom || `photo-${k + 1}.jpg`;
+      const n = (pris.get(base) ?? 0) + 1;
+      pris.set(base, n);
+      const nom = n === 1 ? base : base.replace(/(\.[^.]+)?$/, (ext) => `-${n}${ext}`);
+      fichiers.push(new File([blob], nom, { type: blob.type || 'image/jpeg' }));
+    }
+
+    if (auDoigt && navigator.canShare({ files: fichiers })) {
+      prets = { cle, fichiers };
+      messageCourt(`${fichiers.length} photo${fichiers.length > 1 ? 's prêtes' : ' prête'} : touche à nouveau pour enregistrer.`);
+      return;
+    }
+    if (fichiers.length === 1) {
+      enregistrer(fichiers[0], fichiers[0].name);
+      return;
+    }
+    const zip = await construireZip(
+      fichiers.map((f) => ({ nom: f.name, fichier: f })),
+      (lus, t) => dire(`ZIP… ${Math.floor((lus / Math.max(1, t)) * 100)} %`),
+    );
+    enregistrer(zip, nomDuZip(cibles));
+  } catch (e) {
+    console.error('Téléchargement de la sélection impossible', e);
+    bulle("Ce n'est pas passé", 'Le téléchargement n’a pas marché. Réessaie.', bouton);
+  } finally {
+    telechargement = false;
+    majBarreSelection();
+  }
+}
+
 function retirer(bouton) {
   const p = photo(etat.ouverte);
   if (!p) return;
@@ -4645,6 +4741,7 @@ function brancher(racine) {
         etat.confirmerRetraitSel = false;
         redessinerTri();
       } else if (quoi === 'trier-sel') { etat.fenetreTri = true; etat.ajout = null; etat.recherche = ''; dessinerFenetreTri(); }
+      else if (quoi === 'telecharger-sel') telechargerLaSelection(action);
       else if (quoi === 'retirer-sel') { etat.confirmerRetraitSel = true; majBarreSelection(); }
       else if (quoi === 'garder-sel') { etat.confirmerRetraitSel = false; majBarreSelection(); }
       else if (quoi === 'copier') copierLesEtiquettes(etat.modeSelection ? photo([...etat.selection][0]) : photo(lr.loupe));

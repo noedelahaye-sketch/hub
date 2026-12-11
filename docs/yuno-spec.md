@@ -3761,3 +3761,21 @@ le carrousel s'il y en a un dans les fiches de match »*.
   lignes, jamais la réserve entière. Elles se font après le rendu et se gardent
   dix secondes par match : la fiche se redessine à chaque geste, et relire à
   chaque fois ferait clignoter le bloc.
+
+### Télécharger une sélection de la photothèque (11 décembre 2026)
+
+**Demande de Noé** : *« il faut que je puisse sélectionner puis télécharger un
+groupe de photos depuis la photothèque »*.
+
+- **Une flèche de téléchargement dans la barre de sélection**, à côté de la
+  corbeille : sur la grille, dans un match et sur la bibliothèque d'ordinateur.
+- **Le geste du carrousel, au trait près** : sur ordinateur, un ZIP nommé
+  d'après le match quand toutes les photos en viennent (`photos-yuno.zip`
+  sinon), ou la photo seule ; sur téléphone, la feuille de partage pour tout
+  « Enregistrer dans Photos » — premier toucher, on prépare ; second toucher,
+  la feuille s'ouvre, parce que l'iPhone exige un geste frais.
+- **La barre dit où l'on en est** (« Préparation… 42 % », « ZIP… ») à la place
+  du compte.
+- **Ce sont les fichiers tels qu'ils sont rangés** : l'original tant qu'il est
+  gardé, la version compressée ensuite. Deux photos de même nom dans un même
+  ZIP prennent un suffixe, sans quoi l'une écraserait l'autre.
