@@ -8167,3 +8167,112 @@ body.pht-vue-ouverte .message-annulable { top: calc(84px + env(safe-area-inset-t
       8px -8px 0 -2px color-mix(in srgb, var(--fond-releve) 55%, transparent); border-radius: 10px; }
   .match-carrousel .match-legende { flex: 1; min-width: 0; padding: 0; }
 }
+
+/* UN MATCH, CRÉÉ OU RELIÉ DEPUIS LA PHOTOTHÈQUE (11 décembre 2026). La même
+   fenêtre que le tri ; les matchs en lignes qu'on touche, le plus proche de la
+   date des photos d'abord. */
+.pht-relier-tout { align-self: flex-start; margin-block: var(--espace-8); }
+.pht-match-cherche {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 var(--espace-8);
+  padding: 0 var(--espace-12);
+  color: var(--texte);
+  font: inherit;
+  background: var(--fond-releve);
+  border: 0;
+  border-radius: var(--rayon-controle);
+}
+.pht-match-liste { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+.pht-match-ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-12);
+  width: 100%;
+  min-height: 48px;
+  padding: 6px var(--espace-12);
+  color: var(--texte);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--rayon-controle);
+  cursor: pointer;
+}
+.pht-match-ligne:hover, .pht-match-ligne:focus-visible { background: var(--fond-releve); }
+.pht-match-ligne-nom { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pht-match-ligne-date { flex: none; font-size: 0.8125rem; color: var(--texte-discret); }
+.pht-match-ligne.proche .pht-match-ligne-date { color: var(--accent); }
+.pht-match-nouveau { color: var(--accent); font-weight: 600; margin-bottom: var(--espace-4); }
+.pht-match-sans { margin-top: var(--espace-12); }
+.pht-match-form { display: flex; flex-direction: column; gap: var(--espace-16); }
+.pht-match-titre {
+  width: 100%;
+  margin: 0;
+  padding: 4px 0;
+  color: var(--texte);
+  font: 600 1.25rem/1.3 var(--police-texte);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--bordure);
+  border-radius: 0;
+}
+.pht-match-titre:focus { outline: none; border-bottom-color: var(--accent); }
+.pht-match-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espace-12); }
+.pht-match-champs label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.8125rem; color: var(--texte-discret); }
+.pht-match-champs em { font-style: normal; opacity: 0.7; }
+.pht-match-champs input, .pht-match-champs select {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--espace-12);
+  color: var(--texte);
+  font: inherit;
+  font-size: 0.9375rem;
+  background: var(--fond-releve);
+  border: 0;
+  border-radius: var(--rayon-controle);
+  color-scheme: dark;
+}
+.pht-match-lieu { grid-column: 1 / -1; }
+.pht-match-erreur { margin: 0; font-size: 0.875rem; color: var(--texte); }
+.pht-match-actions { display: flex; justify-content: flex-end; gap: var(--espace-8); }
+
+/* LE CARROUSEL AUTOMATIQUE (11 décembre 2026) : les réglages, puis l'aperçu
+   dans l'ordre exact du post, en cases 4:5 comme sur Instagram. */
+.pht-fen-auto { max-width: 40rem; display: flex; flex-direction: column; gap: var(--espace-12); }
+.pht-fen-auto .pht-fen-tete { margin-bottom: 0; }
+.pht-auto-sous { margin: 0; font-size: 0.875rem; }
+.pht-auto-ligne { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-12); }
+.pht-auto-libelle { margin: 0; font-size: 0.8125rem; color: var(--texte-discret); }
+.pht-auto-pas { display: inline-flex; align-items: center; gap: var(--espace-8); }
+.pht-auto-pas .chiffre { min-width: 2ch; text-align: center; font-size: 1.125rem; font-weight: 600; }
+.pht-auto-pas .car-icone { font-size: 1.25rem; line-height: 1; }
+.pht-auto-n { margin-left: 6px; font-weight: 700; }
+.pht-auto-manque { margin: 0; font-size: 0.8125rem; color: var(--texte-discret); }
+.pht-auto-apercu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 4px;
+}
+.pht-auto-case {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--fond-releve);
+  border-radius: 8px;
+}
+.pht-auto-case img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pht-auto-rang {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font: 700 11px/18px var(--police-texte);
+  text-align: center;
+  color: var(--fond);
+  background: rgb(255 255 255 / 85%);
+  border-radius: 9px;
+}

@@ -27,7 +27,7 @@ import { envoyerFichier, envoyerVignette, adressesDe, supprimerFichier, placeOcc
 import { lirePrise } from './exif.js';
 import { relireAuProchainMontage } from './carrousel.js';
 import { mesurerLeFlou, estUnFile, partDeVert, depuisLesTribunes, propositionsPour, personnesDuMatch, rafalesDe, empiler, priseEnClair,
-  regleDe, filtresDe, memeRegle, dansLaPeriode, PERIODES } from './tri-photos.js';
+  regleDe, filtresDe, memeRegle, dansLaPeriode, PERIODES, carrouselAutomatique } from './tri-photos.js';
 
 const COTE_MAX = 2160;
 const QUALITE = 0.92;
@@ -67,6 +67,8 @@ const RELIRE_APRES_MS = 15 * 1000;
 // L'adresse d'un lot sans match. Un mot, pas un identifiant : il se lit dans
 // la barre d'adresse.
 const SANS_MATCH = 'sans-match';
+// L'option qui crée un match depuis l'import : jamais une adresse.
+const NOUVEAU_MATCH = 'nouveau-match';
 // L'adresse de la recherche, sur le même étage que les matchs.
 const RECHERCHE = 'recherche';
 // Les albums par match, depuis le 21 novembre 2026 (Noé : « le premier
@@ -956,6 +958,7 @@ function gabaritChoix() {
           <option value="" selected disabled>Choisir le match</option>
           ${options}
           <option value="${SANS_MATCH}">Sans match</option>
+          <option value="${NOUVEAU_MATCH}">＋ Nouveau match…</option>
         </select>
       </label>
       ${choixDeQualite()}
@@ -1090,6 +1093,8 @@ function gabaritMatch() {
       </div>
     </div>
     ${match ? champCompetition(match) : ''}
+    ${match && liste.length > 1 && !etat.pour ? `<button type="button" class="car-puce pht-relier-tout" data-pht="carrousel-auto">${svg('carrousel', 15)}<span>Carrousel automatique</span></button>` : ''}
+    ${cible === SANS_MATCH && liste.length && !etat.pour ? `<button type="button" class="car-puce pht-relier-tout" data-pht="relier-tout">${svg('match', 15)}<span>Relier ces photos à un match</span></button>` : ''}
     <p class="car-etat" data-pht-etat></p>`;
   const fichier = '<input type="file" class="car-fichier" accept="image/*" multiple hidden data-pht-fichier>';
   if (!liste.length) {
@@ -2355,7 +2360,7 @@ function repereDe(el) {
   return attributs.length ? attributs.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : null;
 }
 function isolerLaFenetre() {
-  const dessus = [fenetreCarnet, fenetre, visionneuse].find((el) => el?.isConnected) ?? null;
+  const dessus = [fenetreAuto, fenetreMatch, fenetreCarnet, fenetre, visionneuse].find((el) => el?.isConnected) ?? null;
   for (const el of document.body.children) {
     if (el.matches('script, style, .message-court, .bulle-kit')) continue;
     const derriere = Boolean(dessus) && el !== dessus;
@@ -2662,6 +2667,8 @@ function gabaritBarreSelection() {
              title="Retirer"${n ? '' : ' disabled'}>${svg('corbeille')}</button>
            ${n === 1 ? `<button type="button" class="car-icone" data-pht="copier" aria-label="Copier les étiquettes" title="Copier les étiquettes">${svgLr('copier', 17)}</button>` : ''}
            ${n && lr.presse ? `<button type="button" class="car-icone" data-pht="coller" aria-label="Coller les étiquettes : ${echapper(motDeLaPresse())}" title="Coller : ${echapper(motDeLaPresse())}">${svgLr('coller', 17)}</button>` : ''}
+           <button type="button" class="car-icone" data-pht="relier-sel" aria-label="Relier à un match"
+             title="Relier à un match"${n ? '' : ' disabled'}>${svg('match')}</button>
            <button type="button" class="car-icone" data-pht="telecharger-sel" aria-label="Télécharger la sélection"
              title="${prets && prets.cle === cleDeLaSelection() ? 'Enregistrer' : 'Télécharger'}"${n && !telechargement ? '' : ' disabled'}>${svg('telecharger')}</button>
            ${menuDesParutions(n)}
@@ -3008,6 +3015,386 @@ function photosDuChoixCarnet() {
   }
   return [...(etat.photos ?? [])]
     .sort((a, b) => (b.note ?? 0) - (a.note ?? 0) || (b.prise_le ?? '').localeCompare(a.prise_le ?? ''));
+}
+
+// --- Un match, créé ou relié depuis la photothèque (11 décembre 2026) ----------------------
+//
+// Demande de Noé : « il faut que je puisse créer un match/évènement depuis la
+// photothèque lors de l'import, et relier à un match après coup les photos
+// importées dans sans match ». UNE fenêtre pour les deux :
+//   — à l'IMPORT, « ＋ Nouveau match… » au bout de la liste ouvre le formulaire
+//     seul, et le match créé ouvre son album, prêt à recevoir ses photos ;
+//   — sur une SÉLECTION, la liste des matchs, LE PLUS PROCHE DE LA DATE DES
+//     PHOTOS D'ABORD — c'est presque toujours lui —, une recherche, « Nouveau
+//     match » et « Sans match » pour défaire.
+// Le match créé est un vrai évènement de Yuno : il vit au calendrier et au
+// Journal comme les autres. On ne lui demande que ce qui le nomme.
+const TYPES_DE_SORTIE = [['match', 'Match'], ['concert', 'Concert'], ['sortie', 'Sortie'], ['autre', 'Autre']];
+let fenetreMatch = null;
+let choixMatch = null; // { but: 'import' | 'relier', ids, form: bool, cherche, enCours }
+
+function jourISO(d) {
+  const x = new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+
+// La date que les photos racontent : la plus ancienne prise de la sélection.
+function dateDesPhotos(ids) {
+  const dates = ids.map(photo).map((p) => p?.prise_le).filter(Boolean).sort();
+  return dates[0] ?? null;
+}
+
+function ouvrirFenetreMatch({ but }) {
+  const ids = but === 'relier' ? [...etat.selection] : [];
+  if (but === 'relier' && !ids.length) return;
+  choixMatch = { but, ids, form: but === 'import', cherche: '', enCours: false };
+  chargerLesSorties().then(() => { if (choixMatch) dessinerFenetreMatch(); });
+  dessinerFenetreMatch();
+}
+
+function fermerFenetreMatch() {
+  choixMatch = null;
+  if (fenetreMatch) {
+    const el = fenetreMatch;
+    fenetreMatch = null;
+    quitterLaFenetre(el);
+  }
+  if (!etat.ouverte && !etat.fenetreTri && !fenetreCarnet) document.body.classList.remove('pht-vue-ouverte');
+}
+
+function sortiesProches(reference) {
+  const toutes = etat.sorties ?? [];
+  const q = sansAccent(choixMatch.cherche.trim());
+  const filtrees = q ? toutes.filter((s) => sansAccent(s.titre).includes(q)) : toutes;
+  if (!reference) return filtrees;
+  const t = new Date(reference).getTime();
+  return [...filtrees].sort((a, b) =>
+    Math.abs(new Date(a.date_debut) - t) - Math.abs(new Date(b.date_debut) - t));
+}
+
+function formulaireNouveauMatch(c) {
+  const date = c.but === 'relier' ? dateDesPhotos(c.ids) : null;
+  return `<form class="pht-match-form" data-match-form>
+      <input name="titre" required maxlength="120" placeholder="Rennes - Olympiakos"
+        aria-label="Nom du match" autocomplete="off" spellcheck="false" class="pht-match-titre">
+      <div class="pht-match-champs">
+        <label><span>Date</span><input type="date" name="jour" required value="${jourISO(date ?? Date.now())}"></label>
+        <label><span>Type</span><select name="type">${TYPES_DE_SORTIE.map(([v, n]) =>
+          `<option value="${v}"${v === 'match' ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="pht-match-lieu"><span>Lieu <em>(facultatif)</em></span><input name="lieu" maxlength="80" autocomplete="off"></label>
+      </div>
+      <p class="pht-match-erreur" data-match-erreur hidden></p>
+      <div class="pht-match-actions">
+        ${c.but === 'relier' ? '<button type="button" class="car-puce" data-match-retour>Retour</button>' : ''}
+        <button type="submit" class="car-bouton-or"${c.enCours ? ' disabled' : ''}>${c.but === 'relier'
+          ? `Créer et relier ${c.ids.length} photo${c.ids.length > 1 ? 's' : ''}` : 'Créer le match'}</button>
+      </div>
+    </form>`;
+}
+
+function listeDesMatchs(c) {
+  const reference = dateDesPhotos(c.ids);
+  const sorties = etat.sorties;
+  if (!sorties) return '<p class="discret">Un instant…</p>';
+  const memeJour = reference ? jourISO(reference) : null;
+  const lignes = sortiesProches(reference).slice(0, 40).map((s) => {
+    const proche = memeJour && jourISO(s.date_debut) === memeJour;
+    return `<button type="button" class="pht-match-ligne${proche ? ' proche' : ''}" data-match-choisir="${s.id}">
+        <span class="pht-match-ligne-nom">${echapper(s.titre)}</span>
+        <span class="pht-match-ligne-date">${proche ? 'Même jour · ' : ''}${jourCourt(s.date_debut)}</span>
+      </button>`;
+  }).join('');
+  return `<input type="search" class="pht-match-cherche" data-match-cherche value="${echapper(c.cherche)}"
+      placeholder="Chercher un match" aria-label="Chercher un match" autocomplete="off">
+    <button type="button" class="pht-match-ligne pht-match-nouveau" data-match-nouveau>${svg('ajouter', 16)}<span>Nouveau match</span></button>
+    <div class="pht-match-liste">${lignes || '<p class="discret">Aucun match ne porte ce nom.</p>'}</div>
+    ${c.ids.some((id) => photo(id)?.evenement_id) ? `<button type="button" class="car-puce pht-match-sans" data-match-choisir="${SANS_MATCH}">Remettre en « Sans match »</button>` : ''}`;
+}
+
+function dessinerFenetreMatch() {
+  const c = choixMatch;
+  if (!c) return;
+  if (!fenetreMatch) {
+    fenetreMatch = document.createElement('div');
+    fenetreMatch.className = 'pht-fen-hote';
+    document.body.appendChild(fenetreMatch);
+    fenetreMatch.addEventListener('click', (e) => {
+      if (e.target.closest('[data-match-fermer]') || e.target.classList.contains('pht-fen-fond')) { fermerFenetreMatch(); return; }
+      if (e.target.closest('[data-match-nouveau]')) { choixMatch.form = true; dessinerFenetreMatch(); fenetreMatch?.querySelector('[name="titre"]')?.focus(); return; }
+      if (e.target.closest('[data-match-retour]')) { choixMatch.form = false; dessinerFenetreMatch(); return; }
+      const ligne = e.target.closest('[data-match-choisir]');
+      if (ligne) relierAuMatch(ligne.dataset.matchChoisir === SANS_MATCH ? null : ligne.dataset.matchChoisir);
+    });
+    fenetreMatch.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-match-cherche]')) return;
+      choixMatch.cherche = e.target.value;
+      const liste = fenetreMatch.querySelector('.pht-match-liste');
+      const neuf = document.createElement('div');
+      neuf.innerHTML = listeDesMatchs(choixMatch);
+      liste?.replaceWith(neuf.querySelector('.pht-match-liste'));
+    });
+    fenetreMatch.addEventListener('submit', (e) => {
+      if (!e.target.matches('[data-match-form]')) return;
+      e.preventDefault();
+      creerLeMatch(e.target);
+    });
+  }
+  const n = c.ids.length;
+  const vignettes = c.ids.slice(0, 6).map(photo).filter(Boolean)
+    .map((p) => `<span class="pht-fen-vignette">${p.vignette ? `<img src="${echapper(p.vignette)}" alt="">` : ''}</span>`).join('');
+  const titre = c.but === 'import' ? 'Nouveau match'
+    : c.form ? 'Nouveau match' : `Relier ${n} photo${n > 1 ? 's' : ''}`;
+  remplirLaFenetre(fenetreMatch, `
+    <div class="pht-fen-fond">
+      <div class="pht-fen pht-fen-match" role="dialog" aria-modal="true" aria-label="${echapper(titre)}">
+        <div class="pht-fen-tete">
+          ${vignettes ? `<span class="pht-fen-vignettes">${vignettes}</span>` : ''}
+          <p class="pht-fen-titre">${echapper(titre)}</p>
+          <button type="button" class="car-icone" data-match-fermer aria-label="Fermer">${svg('fermer')}</button>
+        </div>
+        ${c.form ? formulaireNouveauMatch(c) : listeDesMatchs(c)}
+      </div>
+    </div>`);
+  document.body.classList.add('pht-vue-ouverte');
+  if (c.form && !fenetreMatch.contains(document.activeElement?.closest?.('input, select'))) {
+    fenetreMatch.querySelector('[name="titre"]')?.focus({ preventScroll: true });
+  }
+}
+
+async function creerLeMatch(form) {
+  const c = choixMatch;
+  if (!c || c.enCours) return;
+  const donnees = new FormData(form);
+  const titre = String(donnees.get('titre') ?? '').trim().replace(/\s+/g, ' ');
+  const jour = String(donnees.get('jour') ?? '');
+  const erreur = form.querySelector('[data-match-erreur]');
+  if (!titre || !jour) {
+    erreur.hidden = false;
+    erreur.textContent = titre ? 'Il lui manque sa date.' : 'Il lui manque son nom.';
+    form.querySelector(titre ? '[name="jour"]' : '[name="titre"]')?.focus();
+    return;
+  }
+  c.enCours = true;
+  form.querySelector('[type="submit"]').disabled = true;
+  try {
+    const ev = await api.creerEvenement({
+      espace: 'photo',
+      titre,
+      // Minuit : une date sans heure, comme partout dans le hub.
+      date_debut: new Date(`${jour}T00:00`).toISOString(),
+      lieu: String(donnees.get('lieu') ?? '').trim() || null,
+      type_moment: String(donnees.get('type') ?? 'match'),
+    });
+    const sortie = { id: ev.id, titre: ev.titre, date_debut: ev.date_debut, competition: ev.competition ?? null };
+    etat.sorties = [sortie, ...(etat.sorties ?? [])].sort((a, b) => b.date_debut.localeCompare(a.date_debut));
+    if (c.but === 'import') {
+      fermerFenetreMatch();
+      etat.choisirMatch = false;
+      if (lr.panneau === 'import') dessiner();
+      messageCourt(`« ${titre} » est créé : choisis ses photos.`);
+      location.hash = `#yuno/phototheque/${ev.id}`;
+      return;
+    }
+    c.enCours = false;
+    await relierAuMatch(ev.id);
+  } catch (e) {
+    console.error('Match non créé', e);
+    c.enCours = false;
+    form.querySelector('[type="submit"]').disabled = false;
+    erreur.hidden = false;
+    erreur.textContent = "Le match n'a pas pu être créé. Réessaie.";
+  }
+}
+
+async function relierAuMatch(evenementId) {
+  const c = choixMatch;
+  if (!c || c.enCours) return;
+  const cibles = c.ids.map(photo).filter(Boolean);
+  if (!cibles.length) { fermerFenetreMatch(); return; }
+  const sortie = evenementId ? (etat.sorties ?? []).find((s) => s.id === evenementId) ?? matchDe(evenementId) : null;
+  const avant = cibles.map((p) => [p, p.evenement_id ?? null, p.evenement ?? null]);
+  const poser = (p, id, ev) => { p.evenement_id = id; p.evenement = ev; };
+  for (const p of cibles) poser(p, evenementId, sortie ? { ...sortie } : null);
+  fermerFenetreMatch();
+  quitterLaSelection();
+  dessiner();
+  const ids = cibles.filter((p) => p.enBase || p.envoi === 'fait').map((p) => p.id);
+  try {
+    if (ids.length) await api.relierPhotosAuMatch(ids, evenementId);
+    const n = cibles.length;
+    messageCourt(evenementId
+      ? `${n} photo${n > 1 ? 's reliées' : ' reliée'} à « ${sortie?.titre ?? 'ce match'} ».`
+      : `${n} photo${n > 1 ? 's remises' : ' remise'} en « Sans match ».`);
+  } catch (e) {
+    console.error('Photos non reliées', e);
+    for (const [p, id, ev] of avant) poser(p, id, ev);
+    dessiner();
+    bulle("Ce n'est pas passé", "Les photos n'ont pas pu être reliées. Réessaie.");
+  }
+}
+
+// --- Le carrousel automatique d'un match (11 décembre 2026) ------------------------------------
+//
+// Demande de Noé : un carrousel qui se construit tout seul — les mieux notées,
+// au moins tant de photos de telle et telle étiquette, dans l'ordre de la prise.
+// La règle vit dans js/tri-photos.js (`carrouselAutomatique`) ; ici, la fenêtre
+// qui la règle et MONTRE le résultat avant de créer quoi que ce soit. Le
+// carrousel créé est un carrousel ordinaire : il se retouche dans son outil.
+// Les étiquettes demandées se retiennent sur l'appareil, par leur NOM : on
+// demande d'un match à l'autre la même chose — un but, de l'ambiance.
+const CLE_AUTO = 'pht-carrousel-auto';
+let fenetreAuto = null;
+let auto = null; // { match, taille, exigences: Map(id -> nombre), enCours }
+
+function photosPourLAuto() {
+  return photosDuMatch(cible).filter((p) => p.cle && (p.enBase || p.envoi === 'fait'));
+}
+
+function ouvrirCarrouselAuto() {
+  const match = matchDe(cible);
+  const photos = photosPourLAuto();
+  if (!match || photos.length < 2) return;
+  let garde = {};
+  try { garde = JSON.parse(localStorage.getItem(CLE_AUTO) ?? '{}'); } catch { /* rien de gardé */ }
+  const exigences = new Map();
+  for (const [nom, nombre] of Object.entries(garde.exigences ?? {})) {
+    const e = (etat.etiquettes ?? []).find((x) => x.nom === nom);
+    if (e && photos.some((p) => p.etiquettes.has(e.id))) exigences.set(e.id, nombre);
+  }
+  auto = { match, taille: Math.min(garde.taille ?? 10, MAX_CARROUSEL, photos.length), exigences, enCours: false };
+  dessinerCarrouselAuto();
+  signer(photos).then(() => { if (auto) dessinerCarrouselAuto(); });
+}
+
+function garderLesReglagesAuto() {
+  const exigences = {};
+  for (const [id, n] of auto.exigences) {
+    const e = (etat.etiquettes ?? []).find((x) => x.id === id);
+    if (e) exigences[e.nom] = n;
+  }
+  try { localStorage.setItem(CLE_AUTO, JSON.stringify({ taille: auto.taille, exigences })); } catch { /* pour cette visite */ }
+}
+
+function fermerCarrouselAuto() {
+  auto = null;
+  if (fenetreAuto) {
+    const el = fenetreAuto;
+    fenetreAuto = null;
+    quitterLaFenetre(el);
+  }
+  if (!etat.ouverte && !etat.fenetreTri && !fenetreCarnet && !fenetreMatch) document.body.classList.remove('pht-vue-ouverte');
+}
+
+function resultatAuto() {
+  return carrouselAutomatique(photosPourLAuto(), {
+    taille: auto.taille,
+    exigences: [...auto.exigences].filter(([, n]) => n > 0).map(([id, nombre]) => ({ id, nombre })),
+  });
+}
+
+function dessinerCarrouselAuto() {
+  if (!auto) return;
+  if (!fenetreAuto) {
+    fenetreAuto = document.createElement('div');
+    fenetreAuto.className = 'pht-fen-hote';
+    document.body.appendChild(fenetreAuto);
+    fenetreAuto.addEventListener('click', (e) => {
+      if (!auto) return;
+      if (e.target.closest('[data-auto-fermer]') || e.target.classList.contains('pht-fen-fond')) { fermerCarrouselAuto(); return; }
+      const pas = e.target.closest('[data-auto-taille]');
+      if (pas) {
+        const max = Math.min(MAX_CARROUSEL, photosPourLAuto().length);
+        auto.taille = Math.max(2, Math.min(max, auto.taille + Number(pas.dataset.autoTaille)));
+        garderLesReglagesAuto();
+        dessinerCarrouselAuto();
+        return;
+      }
+      // Une étiquette se touche pour en demander une, deux, trois, puis rien.
+      const etiq = e.target.closest('[data-auto-etiq]');
+      if (etiq) {
+        const id = etiq.dataset.autoEtiq;
+        const n = ((auto.exigences.get(id) ?? 0) + 1) % 4;
+        if (n) auto.exigences.set(id, n); else auto.exigences.delete(id);
+        garderLesReglagesAuto();
+        dessinerCarrouselAuto();
+        return;
+      }
+      if (e.target.closest('[data-auto-creer]')) creerLeCarrouselAuto(e.target.closest('[data-auto-creer]'));
+    });
+  }
+  const photos = photosPourLAuto();
+  const max = Math.min(MAX_CARROUSEL, photos.length);
+  const { photos: choisies, manques } = resultatAuto();
+  // On n'offre que les étiquettes que ce match porte, avec leur compte.
+  const presentes = (etat.etiquettes ?? [])
+    .map((e) => ({ ...e, n: photos.filter((p) => p.etiquettes.has(e.id)).length }))
+    .filter((e) => e.n)
+    .sort((a, b) => (a.famille === b.famille ? 0 : a.famille === 'recit' ? -1 : 1) || (a.ordre ?? 0) - (b.ordre ?? 0));
+  const puce = (e) => {
+    const n = auto.exigences.get(e.id) ?? 0;
+    return `<button type="button" class="pht-etiq pht-auto-etiq" data-auto-etiq="${e.id}" data-etat="${n ? 'tout' : 'rien'}" aria-pressed="${Boolean(n)}"
+        aria-label="${echapper(e.nom)} : ${n ? `au moins ${n}` : 'pas exigée'} (${e.n} dans le match)">${echapper(e.nom)}${n ? ` <span class="pht-auto-n">${n > 1 ? `×${n}` : '✓'}</span>` : ` <span class="pht-etiq-n">${e.n}</span>`}</button>`;
+  };
+  const nomDe = (id) => (etat.etiquettes ?? []).find((e) => e.id === id)?.nom ?? 'cette étiquette';
+  remplirLaFenetre(fenetreAuto, `
+    <div class="pht-fen-fond">
+      <div class="pht-fen pht-fen-auto" role="dialog" aria-modal="true" aria-label="Carrousel automatique">
+        <div class="pht-fen-tete">
+          <p class="pht-fen-titre">Carrousel automatique</p>
+          <button type="button" class="car-icone" data-auto-fermer aria-label="Fermer">${svg('fermer')}</button>
+        </div>
+        <p class="pht-auto-sous discret">${echapper(auto.match.titre)} · les mieux notées, une par rafale, dans l'ordre du match.</p>
+        <div class="pht-auto-ligne">
+          <span class="pht-auto-libelle">Photos</span>
+          <span class="pht-auto-pas">
+            <button type="button" class="car-icone" data-auto-taille="-1" aria-label="Une photo de moins"${auto.taille <= 2 ? ' disabled' : ''}>−</button>
+            <span class="chiffre" aria-live="polite">${auto.taille}</span>
+            <button type="button" class="car-icone" data-auto-taille="1" aria-label="Une photo de plus"${auto.taille >= max ? ' disabled' : ''}>+</button>
+          </span>
+        </div>
+        <p class="pht-auto-libelle">Au moins…</p>
+        <div class="pht-etiqs pht-auto-etiqs">${presentes.length ? presentes.map(puce).join('')
+          : '<span class="discret">Ce match n’a pas encore d’étiquettes : les mieux notées seulement.</span>'}</div>
+        ${manques.length ? `<p class="pht-auto-manque">${manques.map((m) => `${echapper(nomDe(m.id))} : ${m.eu} sur ${m.voulu}`).join(' · ')} — il n’y en a pas davantage.</p>` : ''}
+        <div class="pht-auto-apercu" aria-label="Le carrousel, dans l'ordre">${choisies.map((p, i) => `<span class="pht-auto-case">
+            ${p.vignette ? `<img src="${echapper(p.vignette)}" alt="" loading="lazy" decoding="async">` : ''}
+            <span class="pht-auto-rang">${i + 1}</span>${badgeNote(p)}</span>`).join('')}</div>
+        <div class="pht-match-actions">
+          <button type="button" class="car-bouton-or" data-auto-creer${auto.enCours || choisies.length < 2 ? ' disabled' : ''}>${svg('carrousel')}<span>Créer le carrousel</span></button>
+        </div>
+      </div>
+    </div>`);
+  document.body.classList.add('pht-vue-ouverte');
+}
+
+async function creerLeCarrouselAuto(bouton) {
+  if (!auto || auto.enCours) return;
+  const { photos: choisies } = resultatAuto();
+  if (choisies.length < 2) return;
+  auto.enCours = true;
+  bouton.disabled = true;
+  const id = crypto.randomUUID();
+  const lignes = choisies.map((p) => ({
+    id: crypto.randomUUID(), carrousel_id: id, cle: p.cle, nom: p.nom,
+    genre: 'photo', type: 'image/jpeg', taille: p.taille, photo_id: p.id,
+  }));
+  try {
+    await api.creerCarrousel({ id, nom: auto.match.titre, evenement_id: auto.match.id, selection: lignes.map((l) => l.id) });
+    try {
+      await api.ajouterMediasDeCarrousel(lignes);
+    } catch (e) {
+      await api.supprimerCarrousel(id).catch(() => {});
+      throw e;
+    }
+    relireAuProchainMontage();
+    fermerCarrouselAuto();
+    messageCourt(`Carrousel de ${lignes.length} photos créé.`);
+    location.hash = `#yuno/carrousel/${id}`;
+  } catch (e) {
+    console.error('Carrousel automatique non créé', e);
+    if (auto) { auto.enCours = false; bouton.disabled = false; }
+    bulle("Ce n'est pas passé", "Le carrousel n'a pas pu être créé. Réessaie.", bouton);
+  }
 }
 
 let fenetreCarnet = null;
@@ -3886,6 +4273,8 @@ function brancherLaFenetre() {
       annulerLeDernier();
       return;
     }
+    if (fenetreAuto && e.key === 'Escape') { e.preventDefault(); fermerCarrouselAuto(); return; }
+    if (fenetreMatch && e.key === 'Escape') { e.preventDefault(); fermerFenetreMatch(); return; }
     if (etat.fenetreTri && e.key === 'Escape') { e.preventDefault(); fermerFenetreTri(); return; }
     if (e.key === '?' && hote?.isConnected && !etat.fenetreTri && !choixCarnet
       && !e.target.closest?.('input, textarea, select')) {
@@ -4098,6 +4487,7 @@ function panneauOutil() {
           <option value="" selected disabled>Choisir le match</option>
           ${(sorties ?? []).map((s) => `<option value="${s.id}">${echapper(s.titre)} · ${jourCourt(s.date_debut)}</option>`).join('')}
           <option value="${SANS_MATCH}">Sans match</option>
+          <option value="${NOUVEAU_MATCH}">＋ Nouveau match…</option>
         </select>
       </label>
       <div class="lr-place">${gabaritPlace()}</div>`;
@@ -4746,6 +5136,9 @@ function brancher(racine) {
         redessinerTri();
       } else if (quoi === 'trier-sel') { etat.fenetreTri = true; etat.ajout = null; etat.recherche = ''; dessinerFenetreTri(); }
       else if (quoi === 'telecharger-sel') telechargerLaSelection(action);
+      else if (quoi === 'relier-sel') ouvrirFenetreMatch({ but: 'relier' });
+      else if (quoi === 'carrousel-auto') ouvrirCarrouselAuto();
+      else if (quoi === 'relier-tout') { etat.modeSelection = true; etat.selection = new Set(photosAffichees().map((p) => p.id)); dessiner(); ouvrirFenetreMatch({ but: 'relier' }); }
       else if (quoi === 'retirer-sel') { etat.confirmerRetraitSel = true; majBarreSelection(); }
       else if (quoi === 'garder-sel') { etat.confirmerRetraitSel = false; majBarreSelection(); }
       else if (quoi === 'copier') copierLesEtiquettes(etat.modeSelection ? photo([...etat.selection][0]) : photo(lr.loupe));
@@ -4846,6 +5239,11 @@ function brancher(racine) {
     if (e.target.matches('[data-pht-match]')) {
       const valeur = e.target.value;
       if (!valeur) return;
+      if (valeur === NOUVEAU_MATCH) {
+        e.target.value = '';
+        ouvrirFenetreMatch({ but: 'import' });
+        return;
+      }
       etat.choisirMatch = false;
       location.hash = `#yuno/phototheque/${valeur}`;
       return;

@@ -1,6 +1,6 @@
 // node tools/essai-tri-photos.mjs — les propositions de la pile, hors écran.
 import assert from 'node:assert/strict';
-import { depuisLesTribunes, partDeVertDesPixels, propositionsPour, personnesDuMatch, rafaleDe, estUnFile, mesurerLesGris, rafalesDe, empiler, priseEnClair, regleDe, filtresDe, memeRegle, dansLaPeriode } from '../js/tri-photos.js';
+import { depuisLesTribunes, partDeVertDesPixels, propositionsPour, personnesDuMatch, rafaleDe, estUnFile, mesurerLesGris, rafalesDe, empiler, priseEnClair, regleDe, filtresDe, memeRegle, dansLaPeriode, carrouselAutomatique } from '../js/tri-photos.js';
 const ph = (id, s, o = {}) => ({ id, evenement_id: 'm', prise_le: new Date(1e12 + s * 1000).toISOString(),
   etiquettes: new Set(), personnes: new Set(), evenement: { titre: 'Samuel Kotto contre Pau' }, ...o });
 const etiquettes = [{ id: 'duel', famille: 'recit', nom: 'Duel' }, { id: 'frappe', famille: 'recit', nom: 'Frappe' },
@@ -57,3 +57,20 @@ const u = v('u', 0, 0.9), w2 = v('w', 30, 0.8);
 assert.ok(!propositionsPour(u, { photos: [u, w2], etiquettes: tri, personnes }).some((s) => s.id === 'trib')); // posée d'office, plus proposée
 assert.equal(partDeVertDesPixels(new Uint8ClampedArray([20, 120, 30, 255, 120, 120, 120, 255])), 0.5);
 console.log('Tribunes : la règle tient.');
+
+// Le carrousel automatique : exigences d'abord, puis les notes, une par rafale, dans l'ordre de prise.
+const ens = (...ids) => new Set(ids);
+const lot = [
+  ph('a', 0, { note: 5, etiquettes: ens() }), ph('a2', 1, { note: 5, etiquettes: ens() }),   // rafale avec a
+  ph('b', 60, { note: 4, etiquettes: ens() }), ph('c', 120, { note: 1, etiquettes: ens('but') }),
+  ph('d', 180, { note: 3, etiquettes: ens('ambiance') }), ph('f', 240, { note: 2, etiquettes: ens('ambiance') }),
+  ph('g', 300, { note: 4, etiquettes: ens() }),
+];
+const auto = carrouselAutomatique(lot, { taille: 4, exigences: [{ id: 'but', nombre: 1 }, { id: 'ambiance', nombre: 1 }] });
+assert.deepEqual(auto.photos.map((p) => p.id), ['a', 'b', 'c', 'd']);
+assert.ok(!auto.photos.some((p) => p.id === 'a2'));          // une seule de la rafale
+assert.deepEqual(auto.manques, []);
+const court = carrouselAutomatique(lot, { taille: 3, exigences: [{ id: 'but', nombre: 2 }] });
+assert.deepEqual(court.manques, [{ id: 'but', voulu: 2, eu: 1 }]);
+assert.equal(court.photos.length, 3);
+console.log('Carrousel automatique : la règle tient.');

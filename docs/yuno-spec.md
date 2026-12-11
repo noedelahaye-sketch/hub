@@ -3787,3 +3787,44 @@ Un lot de 75 photos est parti compressé : le réglage était resté sur
 ligne. **Le défaut s'inverse** : un original de trop est compressé de toute
 façon au quinzième jour, un original perdu ne se rattrape pas. Un
 « Compressée » choisi sur un appareil reste respecté.
+
+### Un match se crée et se relie depuis la photothèque (11 décembre 2026)
+
+**Demande de Noé** : *« il faut que je puisse créer un match/évènement depuis la
+photothèque lors de l'import, et relier à un match après coup les photos
+importées dans sans match »*.
+
+- **« ＋ Nouveau match… » au bout de la liste des matchs**, à l'import (carte
+  du téléphone, panneau Importer de l'ordinateur) : un nom, une date, un type
+  (match, concert, sortie, autre), un lieu facultatif. Le match créé est un vrai
+  évènement de Yuno — calendrier, Journal — et son album s'ouvre, prêt à
+  recevoir ses photos.
+- **Relier une sélection** : une icône de match dans la barre de sélection, et
+  dans l'album « Sans match » un bouton « Relier ces photos à un match » qui
+  sélectionne tout. La fenêtre liste les matchs **le plus proche de la date des
+  photos d'abord** (« Même jour » en or), avec une recherche, « Nouveau match »
+  (daté du jour des photos) et « Remettre en Sans match » pour défaire.
+- L'écran d'abord, le réseau ensuite : les photos changent d'album tout de
+  suite, et reviennent si l'écriture échoue.
+
+### Le carrousel automatique d'un match (11 décembre 2026)
+
+**Demande de Noé** : *« une option pour créer un carrousel de manière
+automatique pour un match en reprenant les photos les mieux notées et en
+prenant au moins tel et tel catégorie de ce que ça raconte ; le carrousel se
+construit ensuite tout seul, dans l'ordre où les photos ont été prises »*.
+
+- **Un bouton « Carrousel automatique » dans l'album d'un match.** La fenêtre
+  règle le nombre de photos (2 à 20, la limite d'Instagram) et, parmi les
+  étiquettes que ce match porte, celles qu'on exige : un toucher en demande une,
+  puis deux, puis trois, puis plus aucune.
+- **La règle** (`carrouselAutomatique`, js/tri-photos.js, éprouvée hors écran) :
+  les exigences d'abord, chacune par ses meilleures photos ; puis les mieux
+  notées jusqu'au compte ; **une seule photo par rafale** ; enfin l'ordre de la
+  prise, qui est l'ordre du match.
+- **L'aperçu se montre avant de créer**, numéroté dans l'ordre du post. Une
+  étiquette qui n'a pas assez de photos le dit (« But : 1 sur 2 ») au lieu de
+  tricher.
+- Le carrousel créé est ordinaire : il porte le nom du match, s'ouvre dans son
+  outil et s'y retouche. Les étiquettes demandées se retiennent sur l'appareil,
+  par leur nom, d'un match à l'autre.

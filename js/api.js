@@ -3371,6 +3371,8 @@ async function marquerPhotos(ids, champs) {
   }
 }
 export const marquerTriees = (ids, triee = true) => marquerPhotos(ids, { triee });
+// Relier des photos à un match après coup — ou les rendre à « Sans match » (null).
+export const relierPhotosAuMatch = (ids, evenementId) => marquerPhotos(ids, { evenement_id: evenementId });
 export async function garderPrise(id, prise) {
   const { error } = await client.from('photos').update({ prise }).eq('id', id);
   if (error) throw error;

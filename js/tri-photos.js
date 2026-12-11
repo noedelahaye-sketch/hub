@@ -295,3 +295,48 @@ export function dansLaPeriode(iso, depuis, maintenant = new Date()) {
       : new Date(maintenant.getTime() - (depuis === 'j30' ? 30 : 90) * 864e5);
   return t >= debut.getTime();
 }
+
+// --- Le carrousel automatique d'un match (11 décembre 2026) -------------------------------------
+//
+// Demande de Noé : « une option pour créer un carrousel de manière automatique
+// pour un match, en reprenant les photos les mieux notées et en prenant au moins
+// tel et tel catégorie de ce que ça raconte ; le carrousel se construit ensuite
+// tout seul, les photos dans l'ordre où elles ont été prises ».
+//   1. LES EXIGENCES D'ABORD : pour chaque étiquette demandée, ses meilleures
+//      photos, autant qu'il en faut — sans quoi une étiquette rare serait
+//      toujours chassée par les dix meilleures notes ;
+//   2. puis LES MIEUX NOTÉES jusqu'au compte ;
+//   3. UNE SEULE PHOTO PAR RAFALE : dix vues du même geste ne racontent rien ;
+//   4. puis L'ORDRE DE LA PRISE, qui est l'ordre du match.
+// Pur : ni réseau ni écran, éprouvé par tools/essai-tri-photos.mjs.
+const prise = (p) => { const t = Date.parse(p.prise_le ?? ''); return Number.isNaN(t) ? Infinity : t; };
+
+export function carrouselAutomatique(photos, { taille = 10, exigences = [] } = {}) {
+  const rafales = rafalesDe(photos);
+  const meilleures = [...photos].sort((a, b) => (b.note ?? 0) - (a.note ?? 0)
+    || prise(a) - prise(b) || String(a.nom ?? '').localeCompare(String(b.nom ?? '')));
+  const prises = new Set();
+  const rafalesPrises = new Set();
+  const choisies = [];
+  const libre = (p) => !prises.has(p.id) && !rafalesPrises.has(rafales.get(p.id)?.[0]?.id ?? p.id);
+  const prendre = (p) => {
+    prises.add(p.id);
+    rafalesPrises.add(rafales.get(p.id)?.[0]?.id ?? p.id);
+    choisies.push(p);
+  };
+  const manques = [];
+  for (const { id, nombre } of exigences) {
+    let eu = choisies.filter((p) => p.etiquettes?.has?.(id)).length;
+    for (const p of meilleures) {
+      if (eu >= nombre || choisies.length >= taille) break;
+      if (p.etiquettes?.has?.(id) && libre(p)) { prendre(p); eu += 1; }
+    }
+    if (eu < nombre) manques.push({ id, voulu: nombre, eu });
+  }
+  for (const p of meilleures) {
+    if (choisies.length >= taille) break;
+    if (libre(p)) prendre(p);
+  }
+  choisies.sort((a, b) => prise(a) - prise(b) || String(a.nom ?? '').localeCompare(String(b.nom ?? '')));
+  return { photos: choisies, manques };
+}
