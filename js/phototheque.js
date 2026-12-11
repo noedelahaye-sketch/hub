@@ -41,8 +41,12 @@ const CLE_QUALITE = 'pht-qualite';
 // Ce qu'on laisse libre sous le plafond de 10 Go : les vignettes, les
 // carrousels et l'envoi en cours ont besoin d'air.
 const MARGE_ORIGINAUX = 300 * 1024 ** 2;
+// L'ORIGINALE EST LE DÉFAUT depuis le 11 décembre 2026 (décision de Noé, après
+// un lot de 75 photos parti compressé sans qu'il l'ait choisi) : mieux vaut un
+// original de trop, compressé de toute façon au quinzième jour, qu'un original
+// perdu pour toujours. Seul un « Compressée » choisi sur l'appareil l'emporte.
 function qualiteImport() {
-  try { return localStorage.getItem(CLE_QUALITE) === 'originale' ? 'originale' : 'compressee'; } catch { return 'compressee'; }
+  try { return localStorage.getItem(CLE_QUALITE) === 'compressee' ? 'compressee' : 'originale'; } catch { return 'originale'; }
 }
 function choisirQualite(q) {
   try { localStorage.setItem(CLE_QUALITE, q); } catch { /* le choix vaudra pour cette visite */ }

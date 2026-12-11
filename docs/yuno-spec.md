@@ -3779,3 +3779,11 @@ groupe de photos depuis la photothèque »*.
 - **Ce sont les fichiers tels qu'ils sont rangés** : l'original tant qu'il est
   gardé, la version compressée ensuite. Deux photos de même nom dans un même
   ZIP prennent un suffixe, sans quoi l'une écraserait l'autre.
+
+### « Originale 14 j » devient le choix par défaut (11 décembre 2026)
+
+Un lot de 75 photos est parti compressé : le réglage était resté sur
+« Compressée », le défaut d'alors, et les originaux n'ont jamais existé en
+ligne. **Le défaut s'inverse** : un original de trop est compressé de toute
+façon au quinzième jour, un original perdu ne se rattrape pas. Un
+« Compressée » choisi sur un appareil reste respecté.
