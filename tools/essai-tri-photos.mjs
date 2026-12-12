@@ -73,4 +73,8 @@ assert.deepEqual(auto.manques, []);
 const court = carrouselAutomatique(lot, { taille: 3, exigences: [{ id: 'but', nombre: 2 }] });
 assert.deepEqual(court.manques, [{ id: 'but', voulu: 2, eu: 1 }]);
 assert.equal(court.photos.length, 3);
+const sansJoueur = carrouselAutomatique(
+  lot.map((p) => (p.id === 'a' || p.id === 'a2' ? { ...p, personnes: ens('kotto') } : p)),
+  { taille: 4, exigences: [{ id: 'but', nombre: 1 }], exclusions: ['kotto', 'ambiance'] });
+assert.deepEqual(sansJoueur.photos.map((p) => p.id), ['b', 'c', 'g']);   // ni a/a2 (joueur), ni d/f (étiquette)
 console.log('Carrousel automatique : la règle tient.');

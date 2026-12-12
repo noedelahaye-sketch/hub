@@ -308,12 +308,20 @@ export function dansLaPeriode(iso, depuis, maintenant = new Date()) {
 //   2. puis LES MIEUX NOTÉES jusqu'au compte ;
 //   3. UNE SEULE PHOTO PAR RAFALE : dix vues du même geste ne racontent rien ;
 //   4. puis L'ORDRE DE LA PRISE, qui est l'ordre du match.
+// LES EXCLUSIONS passent avant tout (même jour, seconde demande : « la
+// possibilité d'exclure des étiquettes, notamment les photos où tel joueur
+// apparaît ») : une photo qui porte une étiquette ou une personne exclue ne
+// concourt pas, même pour une exigence.
 // Pur : ni réseau ni écran, éprouvé par tools/essai-tri-photos.mjs.
 const prise = (p) => { const t = Date.parse(p.prise_le ?? ''); return Number.isNaN(t) ? Infinity : t; };
 
-export function carrouselAutomatique(photos, { taille = 10, exigences = [] } = {}) {
-  const rafales = rafalesDe(photos);
-  const meilleures = [...photos].sort((a, b) => (b.note ?? 0) - (a.note ?? 0)
+export function carrouselAutomatique(photos, { taille = 10, exigences = [], exclusions = [] } = {}) {
+  const exclues = new Set(exclusions);
+  const gardees = exclues.size
+    ? photos.filter((p) => ![...(p.etiquettes ?? []), ...(p.personnes ?? [])].some((id) => exclues.has(id)))
+    : photos;
+  const rafales = rafalesDe(gardees);
+  const meilleures = [...gardees].sort((a, b) => (b.note ?? 0) - (a.note ?? 0)
     || prise(a) - prise(b) || String(a.nom ?? '').localeCompare(String(b.nom ?? '')));
   const prises = new Set();
   const rafalesPrises = new Set();

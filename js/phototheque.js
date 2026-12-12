@@ -3244,7 +3244,7 @@ async function relierAuMatch(evenementId) {
 // demande d'un match à l'autre la même chose — un but, de l'ambiance.
 const CLE_AUTO = 'pht-carrousel-auto';
 let fenetreAuto = null;
-let auto = null; // { match, taille, exigences: Map(id -> nombre), enCours }
+let auto = null; // { match, taille, exigences: Map(id -> nombre), exclusions: Set(id), enCours }
 
 function photosPourLAuto() {
   return photosDuMatch(cible).filter((p) => p.cle && (p.enBase || p.envoi === 'fait'));
@@ -3261,7 +3261,15 @@ function ouvrirCarrouselAuto() {
     const e = (etat.etiquettes ?? []).find((x) => x.nom === nom);
     if (e && photos.some((p) => p.etiquettes.has(e.id))) exigences.set(e.id, nombre);
   }
-  auto = { match, taille: Math.min(garde.taille ?? 10, MAX_CARROUSEL, photos.length), exigences, enCours: false };
+  // Les exclusions : les étiquettes par leur nom, les joueurs par leur fiche.
+  const exclusions = new Set();
+  for (const nom of garde.sansEtiquettes ?? []) {
+    const e = (etat.etiquettes ?? []).find((x) => x.nom === nom);
+    if (e && photos.some((p) => p.etiquettes.has(e.id))) exclusions.add(e.id);
+  }
+  for (const id of garde.sansPersonnes ?? []) if (photos.some((p) => p.personnes?.has(id))) exclusions.add(id);
+  for (const id of exclusions) exigences.delete(id);
+  auto = { match, taille: Math.min(garde.taille ?? 10, MAX_CARROUSEL, photos.length), exigences, exclusions, enCours: false };
   dessinerCarrouselAuto();
   signer(photos).then(() => { if (auto) dessinerCarrouselAuto(); });
 }
@@ -3272,7 +3280,10 @@ function garderLesReglagesAuto() {
     const e = (etat.etiquettes ?? []).find((x) => x.id === id);
     if (e) exigences[e.nom] = n;
   }
-  try { localStorage.setItem(CLE_AUTO, JSON.stringify({ taille: auto.taille, exigences })); } catch { /* pour cette visite */ }
+  const etiquetteDe = (id) => (etat.etiquettes ?? []).find((x) => x.id === id);
+  const sansEtiquettes = [...auto.exclusions].map(etiquetteDe).filter(Boolean).map((e) => e.nom);
+  const sansPersonnes = [...auto.exclusions].filter((id) => !etiquetteDe(id));
+  try { localStorage.setItem(CLE_AUTO, JSON.stringify({ taille: auto.taille, exigences, sansEtiquettes, sansPersonnes })); } catch { /* pour cette visite */ }
 }
 
 function fermerCarrouselAuto() {
@@ -3289,6 +3300,7 @@ function resultatAuto() {
   return carrouselAutomatique(photosPourLAuto(), {
     taille: auto.taille,
     exigences: [...auto.exigences].filter(([, n]) => n > 0).map(([id, nombre]) => ({ id, nombre })),
+    exclusions: [...auto.exclusions],
   });
 }
 
@@ -3298,6 +3310,10 @@ function dessinerCarrouselAuto() {
     fenetreAuto = document.createElement('div');
     fenetreAuto.className = 'pht-fen-hote';
     document.body.appendChild(fenetreAuto);
+    // Le pli « Sans… » garde son état d'un redessin à l'autre.
+    fenetreAuto.addEventListener('toggle', (e) => {
+      if (auto && e.target.matches?.('.pht-auto-plier')) auto.sansOuvert = e.target.open;
+    }, true);
     fenetreAuto.addEventListener('click', (e) => {
       if (!auto) return;
       if (e.target.closest('[data-auto-fermer]') || e.target.classList.contains('pht-fen-fond')) { fermerCarrouselAuto(); return; }
@@ -3315,6 +3331,17 @@ function dessinerCarrouselAuto() {
         const id = etiq.dataset.autoEtiq;
         const n = ((auto.exigences.get(id) ?? 0) + 1) % 4;
         if (n) auto.exigences.set(id, n); else auto.exigences.delete(id);
+        // Exiger ce qu'on excluait, c'est changer d'avis : l'exclusion tombe.
+        if (n) auto.exclusions.delete(id);
+        garderLesReglagesAuto();
+        dessinerCarrouselAuto();
+        return;
+      }
+      const sans = e.target.closest('[data-auto-sans]');
+      if (sans) {
+        const id = sans.dataset.autoSans;
+        if (auto.exclusions.has(id)) auto.exclusions.delete(id);
+        else { auto.exclusions.add(id); auto.exigences.delete(id); }
         garderLesReglagesAuto();
         dessinerCarrouselAuto();
         return;
@@ -3336,6 +3363,19 @@ function dessinerCarrouselAuto() {
         aria-label="${echapper(e.nom)} : ${n ? `au moins ${n}` : 'pas exigée'} (${e.n} dans le match)">${echapper(e.nom)}${n ? ` <span class="pht-auto-n">${n > 1 ? `×${n}` : '✓'}</span>` : ` <span class="pht-etiq-n">${e.n}</span>`}</button>`;
   };
   const nomDe = (id) => (etat.etiquettes ?? []).find((e) => e.id === id)?.nom ?? 'cette étiquette';
+  // « SANS… » : les joueurs du match d'abord — c'est ce qu'on écarte le plus
+  // souvent —, puis les étiquettes. Une puce barrée dit ce qui est exclu.
+  const joueurs = (etat.personnes ?? [])
+    .map((c) => ({ id: c.id, nom: c.nom, n: photos.filter((p) => p.personnes?.has(c.id)).length }))
+    .filter((c) => c.n && c.nom)
+    .sort((a, b) => b.n - a.n || a.nom.localeCompare(b.nom, 'fr'));
+  const puceSans = (x, joueur) => {
+    const exclu = auto.exclusions.has(x.id);
+    return `<button type="button" class="pht-etiq pht-auto-sans${exclu ? ' exclu' : ''}${joueur ? ' joueur' : ''}" data-auto-sans="${x.id}"
+        aria-pressed="${exclu}" aria-label="${echapper(x.nom)} : ${exclu ? 'exclu' : 'pas exclu'} (${x.n} dans le match)">${echapper(x.nom)} <span class="pht-etiq-n">${x.n}</span></button>`;
+  };
+  const nbExclues = auto.exclusions.size
+    ? photos.filter((p) => [...p.etiquettes, ...(p.personnes ?? [])].some((id) => auto.exclusions.has(id))).length : 0;
   remplirLaFenetre(fenetreAuto, `
     <div class="pht-fen-fond">
       <div class="pht-fen pht-fen-auto" role="dialog" aria-modal="true" aria-label="Carrousel automatique">
@@ -3355,6 +3395,11 @@ function dessinerCarrouselAuto() {
         <p class="pht-auto-libelle">Au moins…</p>
         <div class="pht-etiqs pht-auto-etiqs">${presentes.length ? presentes.map(puce).join('')
           : '<span class="discret">Ce match n’a pas encore d’étiquettes : les mieux notées seulement.</span>'}</div>
+        <details class="pht-auto-plier"${auto.exclusions.size || auto.sansOuvert ? ' open' : ''}>
+          <summary class="pht-auto-libelle">Sans…${auto.exclusions.size ? ` <span class="pht-auto-exclues">${nbExclues} photo${nbExclues > 1 ? 's' : ''} écartée${nbExclues > 1 ? 's' : ''}</span>` : ''}</summary>
+          ${joueurs.length ? `<div class="pht-etiqs pht-auto-etiqs">${joueurs.map((j) => puceSans(j, true)).join('')}</div>` : ''}
+          ${presentes.length ? `<div class="pht-etiqs pht-auto-etiqs">${presentes.map((e) => puceSans(e, false)).join('')}</div>` : ''}
+        </details>
         ${manques.length ? `<p class="pht-auto-manque">${manques.map((m) => `${echapper(nomDe(m.id))} : ${m.eu} sur ${m.voulu}`).join(' · ')} — il n’y en a pas davantage.</p>` : ''}
         <div class="pht-auto-apercu" aria-label="Le carrousel, dans l'ordre">${choisies.map((p, i) => `<span class="pht-auto-case">
             ${p.vignette ? `<img src="${echapper(p.vignette)}" alt="" loading="lazy" decoding="async">` : ''}

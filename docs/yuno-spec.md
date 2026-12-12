@@ -3825,6 +3825,13 @@ construit ensuite tout seul, dans l'ordre où les photos ont été prises »*.
 - **L'aperçu se montre avant de créer**, numéroté dans l'ordre du post. Une
   étiquette qui n'a pas assez de photos le dit (« But : 1 sur 2 ») au lieu de
   tricher.
+- **« Sans… » écarte** (seconde demande : *« la possibilité d'exclure des
+  étiquettes, notamment les photos où tel joueur apparaît »*) : un pli, sous les
+  exigences, avec les joueurs du match d'abord — les plus présents en tête —,
+  puis les étiquettes. Une puce exclue est barrée et pointillée, et le pli dit
+  combien de photos sont écartées. **L'exclusion passe avant tout**, exigences
+  comprises ; exiger une étiquette exclue lève l'exclusion. Elle se retient sur
+  l'appareil : les étiquettes par leur nom, les joueurs par leur fiche.
 - Le carrousel créé est ordinaire : il porte le nom du match, s'ouvre dans son
   outil et s'y retouche. Les étiquettes demandées se retiennent sur l'appareil,
   par leur nom, d'un match à l'autre.

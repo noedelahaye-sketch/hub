@@ -8276,3 +8276,18 @@ body.pht-vue-ouverte .message-annulable { top: calc(84px + env(safe-area-inset-t
   background: rgb(255 255 255 / 85%);
   border-radius: 9px;
 }
+/* « Sans… » : ce qu'on écarte du carrousel automatique. Une puce exclue est
+   barrée et pointillée — écartée, pas mise en avant. */
+.pht-auto-plier > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.pht-auto-plier > summary::-webkit-details-marker { display: none; }
+.pht-auto-plier > summary::before { content: "›"; display: inline-block; transition: transform 0.15s; font-size: 1rem; }
+.pht-auto-plier[open] > summary::before { transform: rotate(90deg); }
+.pht-auto-plier .pht-auto-etiqs + .pht-auto-etiqs { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--bordure-douce, var(--bordure)); }
+.pht-auto-exclues { color: var(--accent); }
+.pht-auto-sans.exclu {
+  color: var(--texte-discret);
+  text-decoration: line-through;
+  border-style: dashed;
+  border-color: var(--texte-discret);
+  background: none;
+}
