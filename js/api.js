@@ -3113,6 +3113,17 @@ export async function lireCarrousels() {
   );
 }
 
+// Les posts de la photothèque SONT des carrousels (21 décembre 2026) : leur nom,
+// leur ordre, et de quelles photos ils sont faits.
+export async function lirePosts() {
+  return verifier(
+    await client
+      .from('carrousels')
+      .select('id, nom, evenement_id, selection, created_at, modifie_le, medias:carrousels_medias(id, photo_id)')
+      .order('created_at', { ascending: false }),
+  );
+}
+
 export async function lireCarrousel(id) {
   return verifier(
     await client

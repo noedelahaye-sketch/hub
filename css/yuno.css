@@ -8291,3 +8291,119 @@ body.pht-vue-ouverte .message-annulable { top: calc(84px + env(safe-area-inset-t
   border-color: var(--texte-discret);
   background: none;
 }
+
+/* MON POST (21 décembre 2026) : la sélection qui traverse les matchs. Le même
+   corps dans le panneau de l'ordinateur et la fenêtre du téléphone. */
+.pht-dans-post {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+  background: rgb(14 13 11 / 72%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.pht-dans-post svg, .pht-post-menu.dedans svg { fill: currentColor; }
+.pht-post-menu.dedans { color: var(--accent); }
+.pht-post-mini { display: flex; flex: none; }
+.pht-post-mini img { width: 32px; height: 40px; object-fit: cover; background: var(--fond-carte); border: 2px solid var(--fond-releve); border-radius: 6px; }
+.pht-post-mini img + img { margin-left: -16px; }
+@media (max-width: 47.99rem) {
+  .pht-barre-post { flex-wrap: nowrap; }
+  .pht-barre-post .pht-barre-texte { flex-basis: auto; }
+}
+.pht-post-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pht-post-grille > li { position: relative; margin: 0; padding: 0; aspect-ratio: 4 / 5; background: none; }
+.pht-post-photo { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; background: var(--fond-releve); border: 0; border-radius: 8px; cursor: pointer; }
+.pht-post-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pht-post-photo:focus-visible, .pht-post-oter:focus-visible, .pht-post-matchs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pht-post-oter {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--texte);
+  background: radial-gradient(circle, rgb(14 13 11 / 78%) 10px, transparent 11px);
+  border: 0;
+  cursor: pointer;
+}
+body[data-espace="yuno"] #vue .pht-post-titre, .pht-post-titre {
+  margin: var(--espace-16) 0 var(--espace-8);
+  font: 600 0.8125rem/1.3 var(--police-texte);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--texte-discret);
+}
+.pht-post-puces { display: flex; flex-flow: row wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.pht-post-puce { margin: 0; padding: 0; font-size: 0.875rem; background: none; }
+.pht-post-puce .chiffre { color: var(--accent); }
+.pht-post-manque { border-style: dashed; }
+.pht-post-matchs { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
+.pht-post-matchs li { margin: 0; padding: 0; background: none; }
+.pht-post-matchs a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 36px; font-size: 0.875rem; color: var(--texte); text-decoration: none; }
+.pht-post-matchs a > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pht-post-notes { margin: var(--espace-12) 0 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--texte-discret); }
+.pht-post-notes li { margin: 0 0 4px; padding: 0; background: none; }
+.pht-barre-post .pht-barre-texte { display: flex; flex-direction: column; line-height: 1.3; }
+.pht-barre-post strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pht-barre-post strong + span { font-size: 0.8125rem; color: var(--texte-discret); }
+.pht-barre-post a.car-bouton-or { display: inline-flex; align-items: center; text-decoration: none; }
+.pht-vie-posts a { color: var(--accent); text-underline-offset: 3px; }
+.pht-vie-posts[hidden] { display: none; }
+.pht-posts-panneau .lr-album > svg { flex: none; }
+.pht-post-nouveau { width: 32px; height: 32px; min-height: 32px; }
+.pht-post-vise { margin-top: var(--espace-16); padding-top: var(--espace-4); border-top: 1px solid var(--bordure); }
+body[data-espace="yuno"] #vue .pht-post-encours { font-size: 0.9375rem; color: var(--texte); }
+/* Le nom du post se lit comme un titre et se touche pour changer. */
+body[data-espace="yuno"] #vue .pht-post-nom {
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 0 2px;
+  font-family: "Gloock", Georgia, serif;
+  font-size: 1.5rem;
+  color: var(--texte);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+}
+body[data-espace="yuno"] #vue .pht-post-nom:hover { border-bottom-color: var(--bordure); }
+body[data-espace="yuno"] #vue .pht-post-nom:focus { outline: none; border-bottom-color: var(--accent); }
+body[data-espace="yuno"] #vue .lr-tete .pht-post-nom { flex: 0 1 18rem; width: auto; min-width: 0; font-family: inherit; font-size: 1.125rem; font-weight: 600; }
+.pht-post-gestes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8); margin-block: var(--espace-12); }
+.pht-post-gestes a { text-decoration: none; }
+.lr-tete .pht-post-gestes { margin: 0 0 0 auto; }
+.pht-post-pli { margin-bottom: var(--espace-16); }
+.pht-post-pli > summary { display: flex; align-items: center; min-height: 44px; font-size: 0.875rem; color: var(--texte-discret); cursor: pointer; }
+.pht-post-pli .pht-post-titre:first-child { margin-top: 0; }
+/* Le menu du système se touche à travers la pastille, visionneuse comprise :
+   elle vit hors de #vue. */
+.pht-post-menu select, body[data-espace="yuno"] #vue .pht-post-menu select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+}
+.pht-post-menu { position: relative; margin: 0; }
+.pht-post-menu:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pht-vue-infos .pht-vie-posts:not([hidden]) { display: block; }
+.pht-posts-panneau > .lr-album { padding-left: 8px; }
+.pht-post-pli > summary { gap: 6px; list-style: none; }
+.pht-post-pli > summary::-webkit-details-marker { display: none; }
+.pht-post-pli > summary svg { transition: transform 0.15s; }
+.pht-post-pli[open] > summary svg { transform: rotate(90deg); }
+@media (max-width: 47.99rem) { .pht-post-gestes > .car-bouton-or { flex: 1 0 100%; justify-content: center; } }

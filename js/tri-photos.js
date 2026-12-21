@@ -348,3 +348,36 @@ export function carrouselAutomatique(photos, { taille = 10, exigences = [], excl
   choisies.sort((a, b) => prise(a) - prise(b) || String(a.nom ?? '').localeCompare(String(b.nom ?? '')));
   return { photos: choisies, manques };
 }
+
+// --- Le post qu'on prépare (21 décembre 2026) ----------------------------------------------------
+//
+// Demande de Noé : choisir des photos d'un match à l'autre, et « voir ce qui a
+// été sélectionné, ce qui peut manquer ». Le bilan dit ce que le choix raconte
+// déjà, et ce que la photothèque a en réserve et qu'il ne raconte pas. Il
+// SIGNALE, il ne juge pas : un post de portraits n'a pas besoin d'un but.
+export function bilanDuPost(photos, { toutes = [], etiquettes = [] } = {}) {
+  const compter = (liste, ids) => {
+    const m = new Map();
+    for (const p of liste) for (const id of ids(p)) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  };
+  const dedans = compter(photos, (p) => p.etiquettes ?? []);
+  const reserve = compter(toutes, (p) => p.etiquettes ?? []);
+  const recit = etiquettes.filter((e) => e.famille === 'recit').sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0));
+  // Les doublons : ce qu'une rafale compte au-delà d'une photo.
+  const vues = new Set();
+  let doublons = 0;
+  for (const suite of rafalesDe(photos).values()) {
+    if (vues.has(suite[0].id)) continue;
+    vues.add(suite[0].id);
+    doublons += suite.length - 1;
+  }
+  return {
+    presentes: recit.filter((e) => dedans.get(e.id)).map((e) => ({ id: e.id, nom: e.nom, n: dedans.get(e.id) })),
+    absentes: recit.filter((e) => !dedans.get(e.id) && reserve.get(e.id)).map((e) => ({ id: e.id, nom: e.nom, n: reserve.get(e.id) })),
+    matchs: [...compter(photos, (p) => [p.evenement_id ?? null])].map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n),
+    personnes: [...compter(photos, (p) => p.personnes ?? [])].map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n),
+    formats: compter(photos, (p) => (p.format ? [p.format] : [])),
+    doublons,
+  };
+}

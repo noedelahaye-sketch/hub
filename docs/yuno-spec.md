@@ -3835,3 +3835,38 @@ construit ensuite tout seul, dans l'ordre où les photos ont été prises »*.
 - Le carrousel créé est ordinaire : il porte le nom du match, s'ouvre dans son
   outil et s'y retouche. Les étiquettes demandées se retiennent sur l'appareil,
   par leur nom, d'un match à l'autre.
+
+### Les posts : des sélections enregistrées, qui traversent les matchs (21 décembre 2026)
+
+**Demandes de Noé** : *« faire une sélection facilement de certaines photos d'un
+match à un autre pour préparer un post, et voir ce qui a été sélectionné, ce qui
+peut manquer »*, puis *« un onglet spécifique qui permet d'enregistrer toutes les
+sélections, de manière à pouvoir revenir plus tard dessus ; chaque photo est
+alors notée du post dans lequel elle a été utilisée ; l'affichage comme celui de
+la photothèque classique »*.
+
+- **Un post EST un carrousel** (`carrousels`, `carrousels_medias.photo_id`), et
+  non une table de plus : il a déjà un nom, un ordre, des photos, et se retrouve
+  sur tous les appareils. La photothèque CHOISIT ; l'outil carrousel ordonne et
+  télécharge. Un carrousel automatique est donc un post lui aussi ; un carrousel
+  importé fichier par fichier, sans photo d'ici, ne se liste pas.
+- **L'onglet Posts** : dans le rail sur ordinateur, le signet de la rangée
+  d'outils au téléphone (`#yuno/phototheque/posts`). Un post s'ouvre sur la
+  grille classique (`#yuno/phototheque/post-<id>`) — filtres, tri, sélection,
+  photo en grand —, sans rafales repliées : on voit tout ce qu'on a choisi.
+- **Remplir** : « Nouveau post » ou « Ajouter des photos », puis toucher les
+  photos, d'un match à l'autre ; la barre du bas suit. Aussi depuis une photo en
+  grand, une sélection (« Ajouter à un post ») ou la touche **B**. Le nom est
+  posé d'office (« Post du … ») et se change d'un toucher : le demander d'avance
+  mettrait un formulaire avant la première photo.
+- **Dans un post, retirer veut dire « du post »** : la corbeille, qui sort une
+  photo de la photothèque, n'y est pas dans la barre de sélection.
+- **Les détails d'une photo disent ses posts**, chacun avec son lien, et un
+  signet la marque dans les grilles.
+- **Le bilan** (`bilanDuPost`, js/tri-photos.js, éprouvé hors écran) : ce que ça
+  raconte, ce qui peut manquer — toucher « But » montre ces photos, prêtes à être
+  prises —, d'où ça vient, et des remarques. Il signale, il ne juge pas.
+- **Plus de vingt photos** : elles entrent, et attendent en réserve hors du
+  carrousel.
+- L'écran d'abord, le réseau ensuite ; les écritures d'un même post se suivent
+  une à une, et un échec remet l'état d'avant.

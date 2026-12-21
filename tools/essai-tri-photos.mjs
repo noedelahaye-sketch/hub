@@ -1,6 +1,6 @@
 // node tools/essai-tri-photos.mjs — les propositions de la pile, hors écran.
 import assert from 'node:assert/strict';
-import { depuisLesTribunes, partDeVertDesPixels, propositionsPour, personnesDuMatch, rafaleDe, estUnFile, mesurerLesGris, rafalesDe, empiler, priseEnClair, regleDe, filtresDe, memeRegle, dansLaPeriode, carrouselAutomatique } from '../js/tri-photos.js';
+import { depuisLesTribunes, partDeVertDesPixels, propositionsPour, personnesDuMatch, rafaleDe, estUnFile, mesurerLesGris, rafalesDe, empiler, priseEnClair, regleDe, filtresDe, memeRegle, dansLaPeriode, carrouselAutomatique, bilanDuPost } from '../js/tri-photos.js';
 const ph = (id, s, o = {}) => ({ id, evenement_id: 'm', prise_le: new Date(1e12 + s * 1000).toISOString(),
   etiquettes: new Set(), personnes: new Set(), evenement: { titre: 'Samuel Kotto contre Pau' }, ...o });
 const etiquettes = [{ id: 'duel', famille: 'recit', nom: 'Duel' }, { id: 'frappe', famille: 'recit', nom: 'Frappe' },
@@ -78,3 +78,13 @@ const sansJoueur = carrouselAutomatique(
   { taille: 4, exigences: [{ id: 'but', nombre: 1 }], exclusions: ['kotto', 'ambiance'] });
 assert.deepEqual(sansJoueur.photos.map((p) => p.id), ['b', 'c', 'g']);   // ni a/a2 (joueur), ni d/f (étiquette)
 console.log('Carrousel automatique : la règle tient.');
+
+// Le post qu'on prépare : ce qu'il raconte, ce qui manque, les doublons de rafale.
+const recits = [{ id: 'but', famille: 'recit', nom: 'But', ordre: 1 }, { id: 'ambiance', famille: 'recit', nom: 'Ambiance', ordre: 2 },
+  { id: 'rare', famille: 'recit', nom: 'Rare', ordre: 3 }, { id: 'nb', famille: 'style', nom: 'Noir et blanc', ordre: 1 }];
+const bilan = bilanDuPost([lot[0], lot[1], lot[3], ph('z', 0, { evenement_id: 'autre' })], { toutes: lot, etiquettes: recits });
+assert.deepEqual(bilan.presentes, [{ id: 'but', nom: 'But', n: 1 }]);
+assert.deepEqual(bilan.absentes, [{ id: 'ambiance', nom: 'Ambiance', n: 2 }]);   // « Rare » n'existe nulle part : on ne la réclame pas
+assert.equal(bilan.doublons, 1);                                                  // z est d'un autre match
+assert.deepEqual(bilan.matchs, [{ id: 'm', n: 3 }, { id: 'autre', n: 1 }]);
+console.log('Le post en préparation : le bilan tient.');

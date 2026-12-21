@@ -27,7 +27,7 @@ import { envoyerFichier, envoyerVignette, adressesDe, supprimerFichier, placeOcc
 import { lirePrise } from './exif.js';
 import { relireAuProchainMontage } from './carrousel.js';
 import { mesurerLeFlou, estUnFile, partDeVert, depuisLesTribunes, propositionsPour, personnesDuMatch, rafalesDe, empiler, priseEnClair,
-  regleDe, filtresDe, memeRegle, dansLaPeriode, PERIODES, carrouselAutomatique } from './tri-photos.js';
+  regleDe, filtresDe, memeRegle, dansLaPeriode, PERIODES, carrouselAutomatique, bilanDuPost } from './tri-photos.js';
 
 const COTE_MAX = 2160;
 const QUALITE = 0.92;
@@ -96,6 +96,11 @@ const etat = {
   etiquettes: null,      // [{ id, famille, nom, ordre }]
   personnes: null,       // les fiches du réseau : [{ id, nom, type, structure }]
   modeSelection: false,
+  posts: null,           // les carrousels : [{ id, nom, evenement_id, selection, medias: [{ id, photo_id }] }]
+  postActif: (() => { try { return localStorage.getItem('pht-post-actif') || null; } catch { return null; } })(),
+  cueillir: false,       // toucher une photo la met dans le post actif
+  confirmerPost: false,
+  bilanOuvert: false,
   selection: new Set(),
   derniereTouchee: null, // pour Maj + clic, qui sélectionne un intervalle
   fenetreTri: false,     // la fenêtre qui trie la sélection
@@ -167,7 +172,10 @@ function trier(liste) {
     (a.prise_le ?? '').localeCompare(b.prise_le ?? '') || ordreNaturel.compare(a.nom, b.nom));
 }
 
-const photosDuMatch = (cle) => trier((etat.photos ?? []).filter((p) => cleDuMatch(p) === cle));
+// La page d'un post est une page de photos comme celle d'un match : mêmes
+// filtres, même tri, même sélection.
+const photosDuMatch = (cle) => cle?.startsWith?.(PREFIXE_POST)
+  ? photosDuPost(postDe(cle.slice(PREFIXE_POST.length))) : trier((etat.photos ?? []).filter((p) => cleDuMatch(p) === cle));
 // Ce que la grille montre : un match (filtré), ou ce que la recherche trouve.
 const enMatch = () => vueCourante === 'match';
 const F = () => (enMatch() ? etat.filtresMatch : etat.filtres);
@@ -197,6 +205,7 @@ const ICONE = {
   ordre: '<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>',
   choisir: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>',
   albums: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  post: '<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4.5L5 20V5a1 1 0 0 1 1-1z"/>',
   cocheSimple: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   coupe: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM6 5H4v2a3 3 0 0 0 3 3M18 5h2v2a3 3 0 0 1-3 3M12 13v4M9 20h6M10 17h4"/>',
   rebattre: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
@@ -228,14 +237,18 @@ function charger() {
 }
 async function chargerVraiment() {
   try {
-    const [lignes, etiquettes, personnes, parutions, collections] = await Promise.all([
+    const [lignes, etiquettes, personnes, parutions, collections, posts] = await Promise.all([
       api.lirePhotos(),
       api.lireEtiquettes(),
       api.lirePersonnesPossibles(),
       api.lireParutionsYuno(),
       // Sans ses collections, la photothèque marche : leur lecture ne bloque rien.
       api.lireCollections().catch((e) => { console.error('Collections non lues', e); return []; }),
+      api.lirePosts().catch((e) => { console.error('Posts non lus', e); return null; }),
     ]);
+    // Un geste encore en route est plus frais que ce qu'on vient de lire.
+    if (posts && !ecrituresEnCours) { etat.posts = posts; index = null; }
+    etat.posts ??= [];
     etat.collections = collections;
     etat.parutions = parutions;
     etat.etiquettes = etiquettes;
@@ -333,7 +346,7 @@ const EXTENSIONS_PHOTO = /\.(jpe?g|png|webp|heic|heif|avif)$/i;
 const estUnePhoto = (f) => f.type.startsWith('image/') || EXTENSIONS_PHOTO.test(f.name);
 
 function importer(fichiers) {
-  if (vueCourante !== 'match' || !cible) return;
+  if (vueCourante !== 'match' || !cible || enPost()) return;
   const evenementId = cible === SANS_MATCH ? null : cible;
   // Sans la casse : un « .JPG » redéposé n'est pas une photo de plus.
   const deja = new Set(photosDuMatch(cible).map((p) => (p.nomSource ?? p.nom).normalize('NFC').toLowerCase()));
@@ -874,22 +887,22 @@ function nomDeLaPhoto(p) {
   return ['Photo', p.evenement?.titre ?? matchDe(p.evenement_id)?.titre, p.prise_le ? momentLong(p.prise_le) : null,
     ...gens, ...mots, p.note ? `${p.note} étoile${p.note > 1 ? 's' : ''}` : null].filter(Boolean).join(', ');
 }
-const nomDeLaTuile = (p) => (etat.modeSelection ? nomDeLaPhoto(p) : `Ouvrir : ${nomDeLaPhoto(p)}`);
+const nomDeLaTuile = (p) => (etat.modeSelection || enCueillette() ? nomDeLaPhoto(p) : `Ouvrir : ${nomDeLaPhoto(p)}`);
 
 function tuile(p) {
   const src = p.vignette ?? '';
-  const choisie = etat.selection.has(p.id);
+  const choisie = estChoisie(p.id);
   const vue = src && vignettesVues.has(src);
   return `<button type="button" class="pht-tuile${choisie ? ' choisie' : ''}${vue ? ' prete' : ''}" data-ouvrir="${p.id}"
       tabindex="-1" aria-label="${echapper(nomDeLaTuile(p))}"${
-      etat.modeSelection ? ` aria-pressed="${choisie}"` : ''}>
+      onChoisit() ? ` aria-pressed="${choisie}"` : ''}>
       <img data-vignette="${p.id}" alt="" loading="lazy" decoding="async"${src ? ` src="${echapper(src)}"` : ''}
         onload="this.parentNode?.classList.add('prete')">
       <span class="car-envoi" data-envoi-de="${p.id}"
         data-envoi="${p.envoi === 'preparation' ? 'attente' : p.envoi}"
         style="--avance:${p.progression ?? 0}" aria-hidden="true"></span>
-      ${etat.modeSelection ? `<span class="pht-coche" aria-hidden="true">${rangDansLeChoix(p)}</span>` : ''}
-      ${badgeNote(p)}${badgePubliee(p)}
+      ${onChoisit() ? `<span class="pht-coche" aria-hidden="true">${rangDansLeChoix(p)}</span>` : ''}
+      ${badgeNote(p)}${badgePubliee(p)}${badgePost(p)}
     </button>`;
 }
 
@@ -1067,7 +1080,8 @@ function gabaritListe() {
         <div class="pht-tri pht-filtres-corps">${filtresDesAlbums(tous)}</div>
       </div>` : ''}
     ${liste.length ? `<div class="pht-matchs">${tuiles}</div>`
-      : `<p class="car-liste-vide">${tous.length ? 'Aucun album ne coche tout. Retire un filtre.' : 'Tes matchs et leurs photos s’afficheront ici.'}</p>`}`;
+      : `<p class="car-liste-vide">${tous.length ? 'Aucun album ne coche tout. Retire un filtre.' : 'Tes matchs et leurs photos s’afficheront ici.'}</p>`}
+    ${enCueillette() ? gabaritBarrePost() : ''}`;
 }
 
 function champCompetition(match) {
@@ -1122,7 +1136,7 @@ function gabaritMatch() {
               <div class="pht-tri pht-filtres-corps">${gabaritFiltres()}</div>
             </div>` : ''}
           ${montrees.length
-            ? grilleEnPaquets(montrees, tuile, etat.modeSelection ? 'en-selection' : '')
+            ? grilleEnPaquets(montrees, tuile, onChoisit() ? 'en-selection' : '')
             : '<p class="car-liste-vide">Aucune photo du match ne coche tout. Retire un filtre.</p>'}
           <button type="button" class="car-puce pht-ajouter-match" data-pht="choisir">${svg('ajouter', 14)}<span>Ajouter des photos</span></button>`;
       })()}
@@ -1442,7 +1456,7 @@ function brancherCollections(racine) {
 // LES FAMILLES DE FILTRES ET CE QU'ELLES OFFRENT : la même liste nourrit les puces
 // du téléphone et les colonnes de l'ordinateur.
 function famillesDeFiltres() {
-  const m = enMatch();
+  const m = enMatch() && !enPost();
   const tri = (a, b) => a[1].localeCompare(b[1], 'fr');
   const parEtiquette = new Map(valeurs('etiquettes'));
   return [
@@ -1623,7 +1637,7 @@ function enteteDeLaPhototheque() {
 function rangeeDOutils(nombre, nbFiltresPoses) {
   const m = enMatch();
   const ordres = m
-    ? [['match', 'L’ordre du match'], ['notees', 'Les mieux notées']]
+    ? [['match', enPost() ? 'L’ordre du post' : 'L’ordre du match'], ['notees', 'Les mieux notées']]
     : [['recentes', 'Les plus récentes'], ['anciennes', 'Les plus anciennes'],
       ['notees', 'Les mieux notées'], ['hasard', 'Au hasard']];
   const ordre = m ? etat.ordreMatch : etat.ordre;
@@ -1642,6 +1656,7 @@ function rangeeDOutils(nombre, nbFiltresPoses) {
       ${etat.pour ? '' : `<button type="button" class="car-icone pht-outil${etat.modeSelection ? ' actif' : ''}" data-pht="selectionner"
           aria-pressed="${etat.modeSelection}" aria-label="${etat.modeSelection ? 'Terminer la sélection' : 'Sélectionner'}"
           title="${etat.modeSelection ? 'Terminer la sélection' : 'Sélectionner'}"${nombre ? '' : ' disabled'}>${svg('choisir')}</button>
+        ${enAtelier() ? '' : `<a class="car-icone pht-outil${enCueillette() || enPost() ? ' actif' : ''}" href="#yuno/phototheque/${POSTS}" aria-label="Posts" title="Posts">${svg('post')}</a>`}
         ${etat.modeSelection ? `<button type="button" class="car-puce" data-pht="tout" data-pht-sel-compte>${toutEstChoisi() ? 'Tout désélectionner' : 'Tout sélectionner'}</button>` : ''}`}
     </div>`;
 }
@@ -1681,7 +1696,7 @@ function gabaritRecherche() {
             <div class="pht-tri pht-filtres-corps">${gabaritFiltres()}</div>
           </div>` : ''}
         ${liste.length
-          ? grilleEnPaquets(liste, tuile, etat.modeSelection ? 'en-selection' : '')
+          ? grilleEnPaquets(liste, tuile, onChoisit() ? 'en-selection' : '')
           : `<p class="car-liste-vide">${etat.photos.length ? 'Aucune photo ne coche tout. Retire un filtre.' : 'Importe un match : ses photos se chercheront ici.'}</p>`}
         ${gabaritBarreSelection()}
         ${/* LA PLACE PRISE, TOUT EN BAS, APRÈS LES PHOTOS (demande de Noé) : on la
@@ -2222,9 +2237,11 @@ function majTuile(p) {
     if (p.note) t.insertAdjacentHTML('beforeend', badgeNote(p));
     const coche = t.querySelector('.pht-coche');
     if (coche) coche.textContent = rangDansLeChoix(p);
-    t.classList.toggle('choisie', etat.selection.has(p.id));
+    t.querySelector('.pht-dans-post')?.remove();
+    t.insertAdjacentHTML('beforeend', badgePost(p));
+    t.classList.toggle('choisie', estChoisie(p.id));
     if (p.prise_le !== undefined) t.setAttribute('aria-label', nomDeLaTuile(p));
-    if (etat.modeSelection) t.setAttribute('aria-pressed', String(etat.selection.has(p.id)));
+    if (onChoisit()) t.setAttribute('aria-pressed', String(estChoisie(p.id)));
     else t.removeAttribute('aria-pressed');
   });
 }
@@ -2646,6 +2663,7 @@ function quitterLaSelection() {
 }
 
 function gabaritBarreSelection() {
+  if (enCueillette()) return gabaritBarrePost();
   if (!etat.modeSelection) return '';
   const n = etat.selection.size;
   if (etat.pour) {
@@ -2663,14 +2681,18 @@ function gabaritBarreSelection() {
            <button type="button" class="car-puce" data-pht="garder-sel">Garder</button>
            <button type="button" class="car-danger" data-pht="retirer-sel-oui">Retirer</button>`
         : `<span class="pht-barre-texte"><span class="chiffre">${n}</span> sélectionnée${n > 1 ? 's' : ''}</span>
-           <button type="button" class="car-icone" data-pht="retirer-sel" aria-label="Retirer la sélection"
-             title="Retirer"${n ? '' : ' disabled'}>${svg('corbeille')}</button>
+           ${/* DANS UN POST, RETIRER VEUT DIRE « DU POST » : la corbeille, qui sort
+              une photo de la photothèque, n'y est pas. */ enPost()
+             ? `<button type="button" class="car-puce" data-post="oter-sel"${n ? '' : ' disabled'}>Retirer du post</button>`
+             : `<button type="button" class="car-icone" data-pht="retirer-sel" aria-label="Retirer la sélection"
+             title="Retirer"${n ? '' : ' disabled'}>${svg('corbeille')}</button>`}
            ${n === 1 ? `<button type="button" class="car-icone" data-pht="copier" aria-label="Copier les étiquettes" title="Copier les étiquettes">${svgLr('copier', 17)}</button>` : ''}
            ${n && lr.presse ? `<button type="button" class="car-icone" data-pht="coller" aria-label="Coller les étiquettes : ${echapper(motDeLaPresse())}" title="Coller : ${echapper(motDeLaPresse())}">${svgLr('coller', 17)}</button>` : ''}
            <button type="button" class="car-icone" data-pht="relier-sel" aria-label="Relier à un match"
              title="Relier à un match"${n ? '' : ' disabled'}>${svg('match')}</button>
            <button type="button" class="car-icone" data-pht="telecharger-sel" aria-label="Télécharger la sélection"
              title="${prets && prets.cle === cleDeLaSelection() ? 'Enregistrer' : 'Télécharger'}"${n && !telechargement ? '' : ' disabled'}>${svg('telecharger')}</button>
+           ${n ? menuDesPosts('selection') : ''}
            ${menuDesParutions(n)}
            <button type="button" class="car-bouton-or" data-pht="trier-sel"${n ? '' : ' disabled'}>Trier</button>`}
     </div>`;
@@ -3412,34 +3434,531 @@ function dessinerCarrouselAuto() {
   document.body.classList.add('pht-vue-ouverte');
 }
 
+// UN CARROUSEL FAIT DE PHOTOS DE LA PHOTOTHÈQUE, dans l'ordre donné. S'il ne
+// peut pas recevoir ses photos, il ne reste pas vide derrière.
+async function creerUnCarrousel({ nom, evenement_id, photos }) {
+  const id = crypto.randomUUID();
+  const lignes = photos.map((p) => ({
+    id: crypto.randomUUID(), carrousel_id: id, cle: p.cle, nom: p.nom,
+    genre: 'photo', type: 'image/jpeg', taille: p.taille, photo_id: p.id,
+  }));
+  await api.creerCarrousel({ id, nom, evenement_id, selection: lignes.map((l) => l.id) });
+  try {
+    await api.ajouterMediasDeCarrousel(lignes);
+  } catch (e) {
+    await api.supprimerCarrousel(id).catch(() => {});
+    throw e;
+  }
+  return id;
+}
+
 async function creerLeCarrouselAuto(bouton) {
   if (!auto || auto.enCours) return;
   const { photos: choisies } = resultatAuto();
   if (choisies.length < 2) return;
   auto.enCours = true;
   bouton.disabled = true;
-  const id = crypto.randomUUID();
-  const lignes = choisies.map((p) => ({
-    id: crypto.randomUUID(), carrousel_id: id, cle: p.cle, nom: p.nom,
-    genre: 'photo', type: 'image/jpeg', taille: p.taille, photo_id: p.id,
-  }));
   try {
-    await api.creerCarrousel({ id, nom: auto.match.titre, evenement_id: auto.match.id, selection: lignes.map((l) => l.id) });
-    try {
-      await api.ajouterMediasDeCarrousel(lignes);
-    } catch (e) {
-      await api.supprimerCarrousel(id).catch(() => {});
-      throw e;
-    }
+    const id = await creerUnCarrousel({ nom: auto.match.titre, evenement_id: auto.match.id, photos: choisies });
     relireAuProchainMontage();
     fermerCarrouselAuto();
-    messageCourt(`Carrousel de ${lignes.length} photos créé.`);
+    etat.chargeLe = 0; // la photothèque relira ses posts : celui-ci en est un
+    messageCourt(`Carrousel de ${choisies.length} photos créé.`);
     location.hash = `#yuno/carrousel/${id}`;
   } catch (e) {
     console.error('Carrousel automatique non créé', e);
     if (auto) { auto.enCours = false; bouton.disabled = false; }
     bulle("Ce n'est pas passé", "Le carrousel n'a pas pu être créé. Réessaie.", bouton);
   }
+}
+
+// --- Les posts : des sélections enregistrées, qui traversent les matchs (21 décembre 2026) -----
+//
+// Demandes de Noé : « faire une sélection facilement de certaines photos d'un
+// match à un autre pour préparer un post », puis « un onglet spécifique qui
+// permet d'enregistrer toutes les sélections, de manière à pouvoir revenir plus
+// tard dessus, et chaque photo est alors notée du post dans lequel elle a été
+// utilisée ; l'affichage des photos comme l'affichage de la photothèque
+// classique ».
+//
+// UN POST EST UN CARROUSEL, et non une table de plus : il a déjà un nom, un
+// ordre, des photos reliées (`carrousels_medias.photo_id`), et il se retrouve
+// sur tous les appareils. Ici on CHOISIT les photos ; l'outil carrousel les
+// ordonne, les montre et les télécharge. Un seul objet, deux moments.
+//
+// CE N'EST PAS LA SÉLECTION ORDINAIRE, qui se vide en changeant de match : elle
+// sert à un geste. Tant qu'on remplit un post (`cueillir`), toucher une photo
+// l'y met ou l'en sort, où qu'on soit.
+const POSTS = 'posts';
+const PREFIXE_POST = 'post-';
+const NOUVEAU_POST = 'nouveau-post';
+const CLE_POST_ACTIF = 'pht-post-actif';
+
+const postDe = (id) => (etat.posts ?? []).find((x) => x.id === id) ?? null;
+const enPost = () => vueCourante === 'match' && Boolean(cible?.startsWith(PREFIXE_POST));
+const postCourant = () => (enPost() ? postDe(cible.slice(PREFIXE_POST.length)) : null);
+const postActif = () => postDe(etat.postActif);
+const adresseDuPost = (post) => `#yuno/phototheque/${PREFIXE_POST}${post.id}`;
+
+const enCueillette = () => Boolean(etat.cueillir) && !etat.pour && !etat.modeSelection && !enPost() && Boolean(postActif());
+const onChoisit = () => etat.modeSelection || enCueillette();
+const contient = (post, id) => Boolean(post?.medias.some((m) => m.photo_id === id));
+const estChoisie = (id) => (enCueillette() ? contient(postActif(), id) : etat.selection.has(id));
+
+// Dans l'ordre du post, puis ce qu'il a en réserve. Une photo retirée de la
+// photothèque en sort d'elle-même.
+function photosDuPost(post) {
+  if (!post) return [];
+  const rang = new Map(post.selection.map((id, i) => [id, i]));
+  return post.medias.filter((m) => m.photo_id)
+    .sort((a, b) => (rang.get(a.id) ?? Infinity) - (rang.get(b.id) ?? Infinity) || 0)
+    .map((m) => photo(m.photo_id)).filter(Boolean);
+}
+// UN CARROUSEL IMPORTÉ FICHIER PAR FICHIER n'a aucune photo d'ici : sa page
+// serait vide, il ne se liste donc pas.
+const postsMontres = () => (etat.posts ?? []).filter((x) => !x.medias.length || x.medias.some((m) => m.photo_id));
+
+// Quels posts portent cette photo : lu pour chaque tuile, donc tenu en index.
+let index = null;
+function postsDe(p) {
+  if (!index) {
+    index = new Map();
+    for (const post of etat.posts ?? []) {
+      for (const m of post.medias) {
+        if (!m.photo_id) continue;
+        if (!index.has(m.photo_id)) index.set(m.photo_id, new Set());
+        index.get(m.photo_id).add(post);
+      }
+    }
+  }
+  return [...(index.get(p.id) ?? [])];
+}
+
+const badgePost = (p) => {
+  if (onChoisit() || enPost()) return '';
+  const siens = postsDe(p);
+  if (!siens.length) return '';
+  const mot = `Dans ${siens.map((x) => `« ${echapper(x.nom)} »`).join(', ')}`;
+  return `<span class="pht-dans-post" title="${mot}" aria-label="${mot}">${svg('post', 13)}</span>`;
+};
+
+// Dans les détails d'une photo : ses posts, et la porte de chacun.
+function postsDeLaPhoto(p) {
+  const siens = postsDe(p);
+  return `<span class="pht-vie pht-vie-posts" data-post-vie="${p.id}"${siens.length ? '' : ' hidden'}>${siens.length
+    ? `Dans ${siens.map((x) => `<a href="${adresseDuPost(x)}" data-post="aller">« ${echapper(x.nom)} »</a>`).join(', ')}` : ''}</span>`;
+}
+
+function quitterLaSelectionSansDessin() {
+  etat.modeSelection = false;
+  etat.selection = new Set();
+  etat.derniereTouchee = null;
+  etat.confirmerRetraitSel = false;
+}
+
+function activerLePost(post) {
+  etat.postActif = post?.id ?? null;
+  try { localStorage.setItem(CLE_POST_ACTIF, etat.postActif ?? ''); } catch { /* pour cette visite */ }
+}
+
+// L'ÉCRAN D'ABORD, LE RÉSEAU ENSUITE. Les gestes d'un même post s'écrivent L'UN
+// APRÈS L'AUTRE : cinq photos touchées d'affilée réécrivent cinq fois l'ordre,
+// et la dernière arrivée doit être la dernière touchée.
+const filesDEcriture = new Map();
+let ecrituresEnCours = 0;
+function ecrireLePost(post, faire, defaire) {
+  ecrituresEnCours += 1;
+  const suite = (filesDEcriture.get(post.id) ?? Promise.resolve())
+    .then(() => (post.perdu ? null : faire()))
+    .then(() => relireAuProchainMontage())
+    .catch((e) => {
+      console.error('Post non enregistré', e);
+      defaire();
+      index = null;
+      redessinerSurPlace();
+      bulle("Ce n'est pas enregistré", `« ${post.nom} » n'a pas pu être mis à jour. Réessaie.`);
+    })
+    .finally(() => { ecrituresEnCours -= 1; });
+  filesDEcriture.set(post.id, suite);
+  return suite;
+}
+
+function ajouterAuPost(post, ids) {
+  const neuves = ids.map(photo).filter((p) => p && !contient(post, p.id));
+  const pretes = neuves.filter((p) => p.cle && p.envoi === 'fait');
+  if (pretes.length < neuves.length) bulle('Pas encore prêt', 'Certaines photos sont encore en route. Réessaie dans un instant.');
+  if (!pretes.length) return 0;
+  const lignes = pretes.map((p) => ({
+    id: crypto.randomUUID(), carrousel_id: post.id, cle: p.cle, nom: p.nom,
+    genre: 'photo', type: 'image/jpeg', taille: p.taille, photo_id: p.id,
+  }));
+  for (const l of lignes) {
+    post.medias.push({ id: l.id, photo_id: l.photo_id });
+    // Au-delà de vingt, la photo attend en réserve : Instagram s'arrête là.
+    if (post.selection.length < MAX_CARROUSEL) post.selection.push(l.id);
+  }
+  ecrireLePost(post, async () => {
+    await api.ajouterMediasDeCarrousel(lignes);
+    await api.modifierCarrousel(post.id, { selection: [...post.selection] });
+  }, () => {
+    const siennes = new Set(lignes.map((l) => l.id));
+    post.medias = post.medias.filter((m) => !siennes.has(m.id));
+    post.selection = post.selection.filter((id) => !siennes.has(id));
+  });
+  return pretes.length;
+}
+
+function retirerDuPost(post, ids) {
+  const partent = post.medias.filter((m) => ids.includes(m.photo_id));
+  if (!partent.length) return 0;
+  const avant = [...post.selection];
+  const siennes = new Set(partent.map((m) => m.id));
+  post.medias = post.medias.filter((m) => !siennes.has(m.id));
+  post.selection = post.selection.filter((id) => !siennes.has(id));
+  ecrireLePost(post, async () => {
+    await api.retirerPhotosDuCarrousel(post.id, partent.map((m) => m.photo_id));
+    await api.modifierCarrousel(post.id, { selection: [...post.selection] });
+  }, () => {
+    post.medias.push(...partent);
+    post.selection = [...avant, ...post.selection.filter((id) => !avant.includes(id))];
+  });
+  return partent.length;
+}
+
+// Tout y est déjà : on retire. Sinon on ajoute ce qui manque.
+function basculerDansLePost(ids, post = postCourant() ?? postActif(), dire = !enCueillette()) {
+  if (!post) { messageCourt('Crée d’abord un post, dans l’onglet Posts.'); return; }
+  const retirer = ids.every((id) => contient(post, id));
+  const n = retirer ? retirerDuPost(post, ids) : ajouterAuPost(post, ids);
+  majPosts(ids);
+  if (n && dire) {
+    messageCourt(retirer ? `${n > 1 ? `${n} photos retirées` : 'Retirée'} de « ${post.nom} ».`
+      : `${n > 1 ? `${n} photos` : 'Photo'} dans « ${post.nom} ».`);
+  }
+}
+
+function majPosts(ids = []) {
+  index = null;
+  if (enPost()) redessinerSurPlace();
+  else {
+    ids.map(photo).filter(Boolean).forEach(majTuile);
+    const barre = enCueillette() ? hote?.querySelector('[data-pht-barre]') : null;
+    if (barre) barre.outerHTML = gabaritBarrePost();
+    const panneau = hote?.querySelector('.pht-posts-panneau');
+    if (panneau) panneau.innerHTML = corpsDesPosts();
+  }
+  document.querySelectorAll('[data-post-vie]').forEach((el) => {
+    const p = photo(el.dataset.postVie);
+    if (p) el.outerHTML = postsDeLaPhoto(p);
+  });
+  document.querySelectorAll('.pht-post-menu:has([data-post-choix])').forEach((el) => {
+    const contexte = el.querySelector('select').dataset.postChoix;
+    if (contexte !== 'selection') el.outerHTML = menuDesPosts(contexte);
+  });
+  signerLesPosts();
+}
+
+// Les posts portent des photos que l'écran ne montre pas : leurs vignettes se
+// demandent à part.
+function signerLesPosts() {
+  const post = postCourant() ?? (enCueillette() ? postActif() : null);
+  const sans = [...new Set([...photosDuPost(post),
+    ...(vueCourante === POSTS ? postsMontres().flatMap((x) => photosDuPost(x).slice(0, 3)) : [])])].filter((p) => !p.vignette);
+  if (sans.length) signer(sans);
+}
+
+const imageDuPost = (p) => `<img data-vignette="${p.id}" alt="" decoding="async"${p.vignette ? ` src="${echapper(p.vignette)}"` : ''}>`;
+
+// « POST DU 21 DÉC. », ET ON Y EST : un nom exigé d'avance ferait un formulaire
+// avant la première photo. Il se change d'un toucher, en tête du post.
+function nomDuNouveauPost() {
+  const base = `Post du ${jourCourt(new Date().toISOString())}`;
+  const pris = new Set((etat.posts ?? []).map((x) => x.nom));
+  let nom = base;
+  for (let k = 2; pris.has(nom); k += 1) nom = `${base} (${k})`;
+  return nom;
+}
+
+function creerUnPost(ids = []) {
+  const matchs = [...new Set(ids.map((id) => photo(id)?.evenement_id ?? null))];
+  const post = {
+    id: crypto.randomUUID(), nom: nomDuNouveauPost(), selection: [], medias: [],
+    evenement_id: matchs.length === 1 ? matchs[0] : null, created_at: new Date().toISOString(),
+  };
+  etat.posts = [post, ...(etat.posts ?? [])];
+  activerLePost(post);
+  ecrireLePost(post, () => api.creerCarrousel({ id: post.id, nom: post.nom, evenement_id: post.evenement_id }), () => {
+    post.perdu = true;
+    etat.posts = etat.posts.filter((x) => x !== post);
+    if (etat.postActif === post.id) { activerLePost(null); etat.cueillir = false; }
+  });
+  if (ids.length) ajouterAuPost(post, ids);
+  return post;
+}
+
+function commencerARemplir(post) {
+  quitterLaSelectionSansDessin();
+  activerLePost(post);
+  etat.cueillir = true;
+  if (['une', 'comparer'].includes(lr.forme)) lr.forme = lr.avant === 'deux' ? 'deux' : 'grille';
+}
+
+function allerAuxPhotos() {
+  if (vueCourante === 'recherche') { dessiner(); window.scrollTo(0, 0); }
+  else location.hash = '#yuno/phototheque';
+}
+
+async function supprimerLePost(post, bouton) {
+  bouton.disabled = true;
+  try {
+    await filesDEcriture.get(post.id);
+    // Les fichiers importés dans l'outil carrousel n'appartiennent qu'à lui ;
+    // les photos de la photothèque restent.
+    const c = await api.lireCarrousel(post.id);
+    for (const m of (c.medias ?? []).filter((x) => x.cle && !x.photo_id)) await supprimerFichier(m.cle);
+    await api.supprimerCarrousel(post.id);
+    etat.posts = etat.posts.filter((x) => x !== post);
+    index = null;
+    if (etat.postActif === post.id) { activerLePost(null); etat.cueillir = false; }
+    etat.confirmerPost = false;
+    relireAuProchainMontage();
+    messageCourt(`« ${post.nom} » supprimé. Ses photos restent ici.`);
+    location.hash = `#yuno/phototheque/${POSTS}`;
+  } catch (e) {
+    console.error('Post non supprimé', e);
+    bouton.disabled = false;
+    bulle("Ce n'est pas passé", "Le post n'a pas pu être supprimé. Réessaie.", bouton);
+  }
+}
+
+function renommerLePost(champ) {
+  const post = postCourant();
+  if (!post) return;
+  const nom = champ.value.trim().replace(/\s+/g, ' ');
+  const avant = post.nom;
+  champ.value = nom || avant;
+  if (!nom || nom === avant) return;
+  post.nom = nom;
+  const rang = hote?.querySelector('.lr-album[aria-current="page"] .lr-album-nom');
+  if (rang) rang.textContent = nom;
+  ecrireLePost(post, () => api.modifierCarrousel(post.id, { nom }), () => { post.nom = avant; });
+}
+
+// LE MENU « DANS UN POST », pour une photo ou une sélection : un menu du système
+// posé sur une pastille. Une coche dit où la photo est déjà ; la retoucher l'en
+// sort.
+function menuDesPosts(contexte) {
+  const p = contexte === 'selection' ? null : photo(contexte);
+  const dedans = p ? postsDe(p).length : 0;
+  return `<label class="car-puce pht-pour-menu pht-post-menu${dedans ? ' dedans' : ''}">
+      ${svg('post', 15)}<span>${dedans ? 'Dans un post' : 'Ajouter à un post'}</span>
+      <select data-post-choix="${contexte}" aria-label="${p ? 'Mettre cette photo dans un post, ou l’en sortir' : 'Mettre la sélection dans un post'}">
+        <option value="" selected disabled>${p ? 'Cette photo dans…' : 'La sélection dans…'}</option>
+        <option value="${NOUVEAU_POST}">＋ Nouveau post</option>
+        ${(etat.posts ?? []).map((x) => `<option value="${x.id}">${p && contient(x, p.id) ? '✓ ' : ''}${echapper(x.nom)}</option>`).join('')}
+      </select>
+    </label>`;
+}
+
+function gabaritBarrePost() {
+  const post = postActif();
+  const photos = photosDuPost(post);
+  const n = photos.length;
+  const matchs = new Set(photos.map(cleDuMatch)).size;
+  return `<div class="pht-barre-sel pht-barre-post" data-pht-barre>
+      ${n ? `<span class="pht-post-mini" aria-hidden="true">${photos.slice(-3).map(imageDuPost).join('')}</span>` : ''}
+      <span class="pht-barre-texte" aria-live="polite"><strong>${echapper(post.nom)}</strong><span>${n
+        ? `<span class="chiffre">${n}</span> photo${n > 1 ? 's' : ''}${matchs > 1 ? ` · ${matchs} matchs` : ''}`
+        : 'Touche ses photos'}</span></span>
+      <button type="button" class="car-puce" data-post="arreter">Terminer</button>
+      <a class="car-bouton-or" href="${adresseDuPost(post)}">Voir</a>
+    </div>`;
+}
+
+// CE QUE LE POST RACONTE, ET CE QUI PEUT MANQUER : toucher une étiquette absente
+// montre ses photos, prêtes à être prises.
+function bilanAffiche(post) {
+  const photos = photosDuPost(post);
+  const n = photos.length;
+  if (!n) return '';
+  const b = bilanDuPost(photos, { toutes: etat.photos ?? [], etiquettes: etat.etiquettes ?? [] });
+  const vedette = b.personnes[0];
+  const nomVedette = (etat.personnes ?? []).find((c) => c.id === vedette?.id)?.nom;
+  const parties = photos.filter((p) => foisPubliee(p)).length;
+  const ailleurs = photos.filter((p) => postsDe(p).length > 1).length;
+  const formats = [['verticale', 'verticale'], ['horizontale', 'horizontale'], ['carree', 'carrée']]
+    .filter(([cle]) => b.formats.get(cle)).map(([cle, nom]) => `${b.formats.get(cle)} ${nom}${b.formats.get(cle) > 1 ? 's' : ''}`);
+  const reserve = n - MAX_CARROUSEL;
+  const notes = [
+    reserve > 0 ? `${reserve} de plus que les ${MAX_CARROUSEL} d'un carrousel : elles attendent en réserve.` : null,
+    b.doublons ? `${b.doublons} photo${b.doublons > 1 ? 's' : ''} de la même rafale qu'une autre.` : null,
+    parties ? `${parties} déjà publiée${parties > 1 ? 's' : ''}.` : null,
+    ailleurs ? `${ailleurs} aussi dans un autre post.` : null,
+    formats.length > 1 ? `${formats.join(', ')}.` : null,
+    vedette?.n >= 3 && vedette.n * 2 >= n && nomVedette ? `${echapper(nomVedette)} est sur ${vedette.n} photos.` : null,
+  ].filter(Boolean);
+  return `<div class="pht-post-bilan">
+    <h3 class="pht-post-titre">Ce que ça raconte</h3>
+    ${b.presentes.length ? `<ul class="pht-post-puces">${b.presentes.map((e) => `<li class="pht-post-puce">${echapper(e.nom)} <span class="chiffre">${e.n}</span></li>`).join('')}</ul>`
+      : '<p class="lr-aide">Aucune de ces photos n’a encore d’étiquette de récit.</p>'}
+    ${b.absentes.length ? `<h3 class="pht-post-titre">Ce qui peut manquer</h3>
+      <div class="pht-etiqs">${b.absentes.map((e) => `<button type="button" class="pht-etiq pht-post-manque" data-post="chercher" data-valeur="${e.id}" data-de="${post.id}"
+        aria-label="Chercher une photo « ${echapper(e.nom)} » (${e.n})">${echapper(e.nom)} <span class="pht-etiq-n">${e.n}</span></button>`).join('')}</div>` : ''}
+    <h3 class="pht-post-titre">D'où ça vient</h3>
+    <ul class="pht-post-matchs">${b.matchs.map((m) => `<li><a href="#yuno/phototheque/${m.id ?? SANS_MATCH}">
+        <span>${echapper(m.id ? matchDe(m.id)?.titre ?? 'Match' : 'Sans match')}</span><span class="chiffre">${m.n}</span></a></li>`).join('')}</ul>
+    ${notes.length ? `<ul class="pht-post-notes">${notes.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}
+  </div>`;
+}
+
+// LE PANNEAU DE L'ORDINATEUR : tous les posts, puis le bilan de celui qu'on
+// regarde ou qu'on remplit. Ses photos n'y sont que tant qu'on remplit — sur sa
+// page, la grille les montre déjà.
+function corpsDesPosts() {
+  const posts = postsMontres();
+  const vise = postCourant() ?? (enCueillette() ? postActif() : null);
+  return `<div class="lr-panneau-tete"><h2>Posts</h2>
+      <button type="button" class="car-icone pht-post-nouveau" data-post="nouveau" aria-label="Nouveau post" title="Nouveau post">${svg('ajouter', 16)}</button></div>
+    ${posts.length ? posts.map((x) => `<a class="lr-album" href="${adresseDuPost(x)}"${x === postCourant() ? ' aria-current="page"' : ''} title="${echapper(x.nom)}">
+        ${svg('post', 14)}<span class="lr-album-nom">${echapper(x.nom)}</span><span class="lr-n">${photosDuPost(x).length}</span></a>`).join('')
+      : '<p class="lr-aide">Crée un post, puis touche ses photos d’un match à l’autre. Il s’enregistre ici.</p>'}
+    ${vise ? `<div class="pht-post-vise">
+        ${enPost() ? '' : `<h3 class="pht-post-titre pht-post-encours">${echapper(vise.nom)}</h3>
+          <ol class="pht-post-grille">${photosDuPost(vise).map((p, i) => `<li>
+            <button type="button" class="pht-post-photo" data-post="ouvrir" data-valeur="${p.id}" aria-label="Ouvrir : ${echapper(nomDeLaPhoto(p))}">${imageDuPost(p)}</button>
+            <button type="button" class="pht-post-oter" data-post="oter" data-valeur="${p.id}" aria-label="Retirer la photo ${i + 1} du post" title="Retirer du post">${svg('fermer', 12)}</button>
+          </li>`).join('')}</ol>`}
+        ${bilanAffiche(vise)}</div>` : ''}`;
+}
+
+const champDuNom = (post) => `<input class="pht-post-nom" data-post-nom value="${echapper(post.nom)}" maxlength="80"
+    aria-label="Nom du post" autocomplete="off" spellcheck="false">`;
+
+function gestesDuPost(post) {
+  if (etat.confirmerPost) {
+    const siens = post.medias.filter((m) => !m.photo_id).length;
+    return `<div class="pht-post-gestes"><span class="pht-barre-texte">Supprimer ce post ? ${siens
+      ? `Les ${siens} fichiers importés dans son carrousel partent avec lui ; les` : 'Les'} photos restent dans la photothèque.</span>
+        <button type="button" class="car-puce" data-post="garder">Garder</button>
+        <button type="button" class="car-danger" data-post="supprimer-oui">Supprimer</button></div>`;
+  }
+  return `<div class="pht-post-gestes">
+      <button type="button" class="car-bouton-or" data-post="remplir">${svg('ajouter', 16)}<span>Ajouter des photos</span></button>
+      <a class="car-puce" href="#yuno/carrousel/${post.id}">${svg('carrousel', 15)}<span>Ordonner et télécharger</span></a>
+      <button type="button" class="car-icone" data-post="supprimer" aria-label="Supprimer ce post" title="Supprimer ce post">${svg('corbeille')}</button>
+    </div>`;
+}
+
+const POST_VIDE = '<p class="car-liste-vide">Ce post attend ses photos.</p>';
+const POST_INTROUVABLE = `<p class="car-liste-vide">Ce post n’existe plus. <a href="#yuno/phototheque/${POSTS}">Voir tous les posts</a></p>`;
+
+// LA PAGE D'UN POST AU TÉLÉPHONE : la grille classique, ses filtres et sa
+// sélection. Sur ordinateur, c'est la photothèque elle-même (`centreOrdi`).
+function gabaritDuPost() {
+  if (!etat.photos || !etat.posts) return '<p class="car-attente">Un instant…</p>';
+  const post = postCourant();
+  if (!post) return POST_INTROUVABLE;
+  const liste = photosDuPost(post);
+  const n = nbFiltres();
+  const montrees = photosAffichees();
+  return `<div class="car-tete">
+      <a class="car-retour" href="#yuno/phototheque/${POSTS}" aria-label="Tous les posts" title="Tous les posts">${svg('retour', 20)}</a>
+      <div class="pht-titre">${champDuNom(post)}</div>
+    </div>
+    ${gestesDuPost(post)}
+    ${liste.length ? `<details class="pht-post-pli" data-post-pli${etat.bilanOuvert ? ' open' : ''}>
+        <summary>${svg('droite', 14)}<span>Bilan du post</span></summary>${bilanAffiche(post)}</details>
+      <div class="pht-res-tete">
+        <p class="pht-res-compte pht-res-total"><span>${n
+          ? `<span class="chiffre">${montrees.length}</span> sur ${liste.length}`
+          : `<span class="chiffre">${liste.length}</span> photo${liste.length > 1 ? 's' : ''}`}</span></p>
+        ${rangeeDOutils(montrees.length, n)}
+      </div>
+      ${etat.filtresTel ? `<div class="pht-filtres-tel pht-partout">
+          ${n ? '<button type="button" class="car-puce car-puce-mini pht-effacer" data-pht="effacer-filtres">Tout effacer</button>' : ''}
+          <div class="pht-tri pht-filtres-corps">${gabaritFiltres()}</div>
+        </div>` : ''}
+      ${montrees.length ? grilleEnPaquets(montrees, tuile, onChoisit() ? 'en-selection' : '')
+        : '<p class="car-liste-vide">Aucune photo du post ne coche tout. Retire un filtre.</p>'}` : POST_VIDE}
+    ${gabaritBarreSelection()}`;
+}
+
+// TOUS LES POSTS, en tuiles comme les albums.
+function gabaritPosts() {
+  if (!etat.photos || !etat.posts) return '<p class="car-attente">Un instant…</p>';
+  const posts = postsMontres();
+  return `<div class="car-tete">
+      <a class="car-retour" href="#yuno/phototheque" aria-label="Toutes les photos" title="Toutes les photos">${svg('retour', 20)}</a>
+      <div class="pht-titre"><h2 class="pht-nom">Posts</h2></div>
+    </div>
+    <div class="pht-post-gestes"><button type="button" class="car-bouton-or" data-post="nouveau">${svg('ajouter', 16)}<span>Nouveau post</span></button></div>
+    ${posts.length ? `<div class="pht-matchs">${posts.map((x) => {
+      const siennes = photosDuPost(x);
+      return `<a class="pht-match" href="${adresseDuPost(x)}">
+          <span class="pht-match-photos">${[0, 1, 2].map((i) => `<span class="pht-match-cadre">${siennes[i] ? imageDuPost(siennes[i]) : ''}</span>`).join('')}</span>
+          <span class="pht-match-nom">${echapper(x.nom)}</span>
+          <span class="pht-match-service"><span class="chiffre">${siennes.length}</span> photo${siennes.length > 1 ? 's' : ''} · ${jourCourt(x.created_at)}</span>
+        </a>`;
+    }).join('')}</div>` : '<p class="car-liste-vide">Crée un post, puis touche ses photos d’un match à l’autre. Il s’enregistre ici.</p>'}
+    ${enCueillette() ? gabaritBarrePost() : ''}`;
+}
+
+function brancherLePost(racine) {
+  racine.addEventListener('toggle', (e) => {
+    if (e.target.matches?.('[data-post-pli]')) etat.bilanOuvert = e.target.open;
+  }, true);
+  racine.addEventListener('keydown', (e) => {
+    if (e.target.matches?.('[data-post-nom]') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+  });
+  racine.addEventListener('change', (e) => {
+    if (e.target.matches('[data-post-nom]')) { renommerLePost(e.target); return; }
+    if (!e.target.matches('[data-post-choix]')) return;
+    const { value: valeur } = e.target;
+    const contexte = e.target.dataset.postChoix;
+    e.target.value = '';
+    const ids = contexte === 'selection' ? [...etat.selection] : [contexte];
+    if (!valeur || !ids.length) return;
+    if (contexte !== 'selection' && valeur !== NOUVEAU_POST) { basculerDansLePost(ids, postDe(valeur), true); return; }
+    // D'une sélection, on ne fait qu'AJOUTER : ce qui y est déjà y reste.
+    const post = valeur === NOUVEAU_POST ? creerUnPost(ids) : postDe(valeur);
+    const n = valeur === NOUVEAU_POST ? photosDuPost(post).length : ajouterAuPost(post, ids);
+    if (contexte === 'selection') { index = null; quitterLaSelection(); } else majPosts(ids);
+    messageCourt(n ? `${n} photo${n > 1 ? 's' : ''} dans « ${post.nom} ».` : `Déjà dans « ${post.nom} ».`);
+  });
+  racine.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-post]');
+    if (!b) return;
+    const { post: quoi, valeur } = b.dataset;
+    if (quoi === 'nouveau') {
+      commencerARemplir(creerUnPost());
+      allerAuxPhotos();
+    } else if (quoi === 'remplir') {
+      commencerARemplir(postCourant());
+      allerAuxPhotos();
+    } else if (quoi === 'arreter') {
+      etat.cueillir = false;
+      redessinerSurPlace();
+    } else if (quoi === 'oter') basculerDansLePost([valeur], postActif(), false);
+    else if (quoi === 'oter-sel') {
+      const ids = [...etat.selection];
+      const post = postCourant();
+      quitterLaSelectionSansDessin();
+      basculerDansLePost(ids, post, true);
+    } else if (quoi === 'ouvrir') {
+      etat.listeVue = photosDuPost(postActif()).map((p) => p.id);
+      ouvrir(valeur);
+    } else if (quoi === 'aller') { if (etat.ouverte) fermer(); }
+    else if (quoi === 'chercher') {
+      // Ce qui manque se cherche dans TOUTE la photothèque, prêt à être pris.
+      commencerARemplir(postDe(b.dataset.de));
+      etat.collection = null;
+      etat.filtres = nouveauxFiltres();
+      etat.filtres.etiquettes.add(valeur);
+      allerAuxPhotos();
+    } else if (quoi === 'supprimer') { etat.confirmerPost = true; redessinerSurPlace(); }
+    else if (quoi === 'garder') { etat.confirmerPost = false; redessinerSurPlace(); }
+    else if (quoi === 'supprimer-oui') supprimerLePost(postCourant(), b);
+  });
 }
 
 let fenetreCarnet = null;
@@ -3981,7 +4500,7 @@ function gabaritVisionneuse() {
         <p class="pht-vue-infos">
           <span>${p.prise_le ? echapper(momentLong(p.prise_le)) : 'Date inconnue'}</span>
           <span class="discret">${[format ? formats[format] : null, p.largeur ? `${p.largeur} × ${p.hauteur}` : null, echapper(p.nom)].filter(Boolean).join(' · ')}</span>
-          ${vieDeLaPhoto(p)}
+          ${vieDeLaPhoto(p)}${postsDeLaPhoto(p)}
         </p>
         <button type="button" class="car-icone" data-pht="fermer" aria-label="Fermer" title="Fermer (Échap)">${svg('fermer')}</button>
       </div>
@@ -4008,6 +4527,7 @@ function gabaritVisionneuse() {
                  <button type="button" class="car-puce" data-pht="plus-tard" title="Plus tard (←)">${svg('gauche', 14)}<span>Plus tard</span></button>
                  <button type="button" class="car-bouton-or" data-pht="trie" title="Triée (→)"><span>Trié</span>${svg('droite')}</button>`
               : `<button type="button" class="car-icone" data-pht="retirer" aria-label="Retirer cette photo" title="Retirer">${svg('corbeille')}</button>
+               ${menuDesPosts(p.id)}
                <button type="button" class="car-bouton-or" data-pht="telecharger"${enRoute(p) && !p.blob ? ' disabled' : ''}>${svg('telecharger')}<span>Télécharger</span></button>`}
         </div>
       </div>
@@ -4254,6 +4774,7 @@ function retirer(bouton) {
 }
 
 function brancherVisionneuse(racine) {
+  brancherLePost(racine);
   brancherTri(racine);
   brancherLaCarte(racine);
   racine.addEventListener('click', (e) => {
@@ -4340,7 +4861,8 @@ function brancherLaFenetre() {
       else noter('vue', k);
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); fermer(); }
+    if (e.key.toLowerCase() === 'b' && !etat.pile && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); basculerDansLePost([etat.ouverte]); }
+    else if (e.key === 'Escape') { e.preventDefault(); fermer(); }
     else if (etat.pile && e.key === 'ArrowRight') { e.preventDefault(); envoler('trie'); }
     else if (etat.pile && e.key === 'ArrowLeft') { e.preventDefault(); envoler('plus-tard'); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); voisine(-1); }
@@ -4450,9 +4972,10 @@ function railDOutils() {
   const aTrier = pileATrier().length;
   return `<nav class="lr-rail" aria-label="Outils de la photothèque">
       ${boutonDuRail('biblio', 'Bibliothèque', 'biblio')}
-      ${vueCourante === 'liste' ? '' : boutonDesFiltres()}
+      ${['liste', POSTS].includes(vueCourante) ? '' : boutonDesFiltres()}
       ${boutonDuRail('collections', 'Collections intelligentes', 'collection')}
       ${boutonDuRail('import', 'Importer des photos', 'importer')}
+      ${boutonDuRail('posts', 'Posts', 'post')}
       <span class="lr-filet" aria-hidden="true"></span>
       ${aTrier ? `<button type="button" class="lr-outil" data-pht="pile" aria-label="Trier les ${aTrier} photos de la pile"
         title="À trier · ${aTrier}">${svgLr('pile')}<span class="lr-outil-point" aria-hidden="true"></span></button>` : ''}
@@ -4493,6 +5016,7 @@ function arbreDesAlbums() {
 }
 
 function panneauOutil() {
+  if (lr.panneau === 'posts') return `<div class="pht-posts-panneau">${corpsDesPosts()}</div>`;
   if (lr.panneau === 'biblio') {
     const bascule = [['competition', 'Compétition'], ['date', 'Date']].map(([cle, nom]) =>
       `<button type="button" data-lr="rangement" data-valeur="${cle}" aria-pressed="${lr.rangement === cle}"
@@ -4518,7 +5042,7 @@ function panneauOutil() {
       ${etat.collections.length ? '' : `<div class="pht-etiqs pht-cols">${propositionsDeCollections()}</div>`}`;
   }
   if (lr.panneau === 'import') {
-    const ici = enMatch() && cible;
+    const ici = enMatch() && cible && !enPost();
     const sorties = etat.sorties;
     return `<div class="lr-panneau-tete"><h2>Importer</h2></div>
       ${choixDeQualite()}
@@ -4543,13 +5067,13 @@ function panneauOutil() {
 // DEUX PAR DEUX : la photo entière, pas sa vignette carrée. C'est là qu'on juge
 // un cadrage et une netteté.
 function tuileEntiere(p) {
-  const choisie = etat.selection.has(p.id);
+  const choisie = estChoisie(p.id);
   const src = p.blob ? (p.urlLocale ??= URL.createObjectURL(p.blob)) : p.url ?? p.vignette ?? '';
   return `<button type="button" class="pht-tuile lr-entiere prete${choisie ? ' choisie' : ''}" data-ouvrir="${p.id}"
-      tabindex="-1" aria-label="${echapper(nomDeLaTuile(p))}"${etat.modeSelection ? ` aria-pressed="${choisie}"` : ''}>
+      tabindex="-1" aria-label="${echapper(nomDeLaTuile(p))}"${onChoisit() ? ` aria-pressed="${choisie}"` : ''}>
       <img data-entiere="${p.id}" alt="" loading="lazy" decoding="async"${src ? ` src="${echapper(src)}"` : ''}>
-      ${etat.modeSelection ? `<span class="pht-coche" aria-hidden="true">${rangDansLeChoix(p)}</span>` : ''}
-      ${badgeNote(p)}${badgePubliee(p)}
+      ${onChoisit() ? `<span class="pht-coche" aria-hidden="true">${rangDansLeChoix(p)}</span>` : ''}
+      ${badgeNote(p)}${badgePubliee(p)}${badgePost(p)}
     </button>`;
 }
 
@@ -4567,8 +5091,10 @@ function gabaritLoupe(liste) {
       <aside class="lr-cote" aria-label="Trier cette photo">
         <p class="lr-infos"><span>${p.prise_le ? echapper(momentLong(p.prise_le)) : 'Date inconnue'}</span>
           <span class="discret">${[p.largeur ? `${p.largeur} × ${p.hauteur}` : null, echapper(p.nom)].filter(Boolean).join(' · ')}</span>
+          ${vieDeLaPhoto(p)}${postsDeLaPhoto(p)}
           ${priseEnClair(p.prise).map((l) => `<span class="lr-prise">${echapper(l)}</span>`).join('')}</p>
         ${panneauTri('loupe')}
+        ${menuDesPosts(p.id)}
         <div class="lr-presse">
           <button type="button" class="car-puce" data-pht="copier" title="Copier les étiquettes et les personnes (Maj + C)">${svgLr('copier', 15)}<span>Copier</span></button>
           <button type="button" class="car-puce" data-pht="coller" title="${echapper(motDeLaPresse())}"${lr.presse ? '' : ' disabled'}>${svgLr('coller', 15)}<span>Coller</span></button>
@@ -4773,8 +5299,11 @@ function barreDeVue(nombre) {
 
 function centreOrdi() {
   if (vueCourante === 'liste') return gabaritListe();
-  const m = enMatch();
-  const total = m ? photosDuMatch(cible).length : etat.photos.length;
+  if (vueCourante === POSTS) return gabaritPosts();
+  const post = postCourant();
+  if (enPost() && !post) return POST_INTROUVABLE;
+  const m = enMatch() && !post;
+  const total = m || post ? photosDuMatch(cible).length : etat.photos.length;
   const liste = photosAffichees();
   const match = m ? matchDe(cible) : null;
   const n = nbFiltres();
@@ -4785,21 +5314,24 @@ function centreOrdi() {
           <p class="car-import-texte">Choisis tes exports retouchés — ou glisse ici le dossier entier.</p>
           ${choixDeQualite()}
           <button type="button" class="car-bouton-or" data-pht="choisir">${svg('importer')}<span>Choisir des photos</span></button>
-        </div>` : '<p class="car-liste-vide">Importe un match : ses photos se chercheront ici.</p>')
+        </div>` : post ? POST_VIDE : '<p class="car-liste-vide">Importe un match : ses photos se chercheront ici.</p>')
     : !liste.length ? '<p class="car-liste-vide">Aucune photo ne coche tout. Retire un filtre.</p>'
       : lr.forme === 'une' ? gabaritLoupe(liste)
       : lr.forme === 'comparer' ? gabaritComparer(liste)
         : (() => {
           const dessin = lr.forme === 'deux' ? tuileEntiere : tuile;
-          return grilleEnPaquets(lr.piles ? empiler(liste, lr.ouvertes) : liste,
-            lr.piles ? (x) => tuileEmpilee(x, dessin) : dessin,
-            `lr-${lr.forme}${etat.modeSelection ? ' en-selection' : ''}`, ` style="--lr-taille:${lr.taille}px" data-depot`);
+          // Un post montre TOUT ce qu'on a choisi : pas de rafale repliée.
+          const piles = lr.piles && !post;
+          return grilleEnPaquets(piles ? empiler(liste, lr.ouvertes) : liste,
+            piles ? (x) => tuileEmpilee(x, dessin) : dessin,
+            `lr-${lr.forme}${onChoisit() ? ' en-selection' : ''}`, ` style="--lr-taille:${lr.taille}px" data-depot`);
         })();
   return `<header class="lr-tete">
-      <h2 class="lr-titre">${echapper(titre)}</h2>
+      ${post ? champDuNom(post) : `<h2 class="lr-titre">${echapper(titre)}</h2>`}
       <span class="lr-compte">${n ? `<span class="chiffre">${liste.length}</span> sur ${total}` : `<span class="chiffre">${total}</span> photo${total > 1 ? 's' : ''}`}</span>
       ${match ? `<span class="lr-compte">${jourCourt(match.date_debut)}</span>${champCompetition(match)}` : ''}
       ${m ? '<p class="car-etat" data-pht-etat></p>' : ''}
+      ${post ? gestesDuPost(post) : ''}
     </header>
     ${total ? barreDeFiltres() : ''}
     ${corps}
@@ -4964,7 +5496,7 @@ function brancherClavierOrdi() {
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (!hote?.isConnected || !enAtelier() || vueCourante === 'liste' || etat.ouverte || etat.pile || etat.fenetreTri) return;
+    if (!hote?.isConnected || !enAtelier() || ['liste', POSTS].includes(vueCourante) || etat.ouverte || etat.pile || etat.fenetreTri) return;
     if (e.key === 'Escape' && fermerLeMenu()) { e.preventDefault(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     if (e.target.closest?.('input, textarea, select, dialog, [role="dialog"]')) return;
@@ -4973,6 +5505,15 @@ function brancherClavierOrdi() {
       if (!cibles.length) return;
       e.preventDefault();
       if (e.key.toLowerCase() === 'c') copierLesEtiquettes(cibles[0]); else collerLesEtiquettes(cibles, null);
+      return;
+    }
+    // B, LE GESTE DE LIGHTROOM pour sa collection rapide : ce qu'on a choisi,
+    // la photo en grand, ou celle qu'on survole.
+    if (e.key.toLowerCase() === 'b') {
+      const id = lr.forme === 'une' ? lr.loupe
+        : (hote.querySelector('[data-ouvrir]:hover') ?? document.activeElement?.closest?.('[data-ouvrir]'))?.dataset.ouvrir;
+      const ids = etat.modeSelection ? [...etat.selection] : id ? [id] : [];
+      if (ids.length) { e.preventDefault(); basculerDansLePost(ids); }
       return;
     }
     if (e.key.toLowerCase() === 'f') { e.preventDefault(); basculerLesFiltres(); return; }
@@ -5012,7 +5553,7 @@ function dessiner() {
   const anciennes = new Map([...hote.querySelectorAll('.pht-tuile img[data-vignette], .pht-tuile img[data-entiere]')]
     .filter((img) => img.complete && img.naturalWidth)
     .map((img) => [`${img.dataset.vignette ?? `e${img.dataset.entiere}`}`, img]));
-  hote.innerHTML = ordi ? gabaritOrdi() : vueCourante === 'match' ? gabaritMatch()
+  hote.innerHTML = ordi ? gabaritOrdi() : vueCourante === POSTS ? gabaritPosts() : enPost() ? gabaritDuPost() : vueCourante === 'match' ? gabaritMatch()
     : vueCourante === 'recherche' ? gabaritRecherche() : gabaritListe();
   hote.querySelectorAll('.pht-tuile img[data-vignette], .pht-tuile img[data-entiere]').forEach((img) => {
     const ancienne = anciennes.get(`${img.dataset.vignette ?? `e${img.dataset.entiere}`}`);
@@ -5040,6 +5581,8 @@ function dessiner() {
   if (repere) hote.querySelector(repere)?.focus({ preventScroll: true });
   majLigneDEtat();
   if (!etat.photos) return;
+  signerLesPosts();
+  if (vueCourante === POSTS) return;
   const montrees = vueCourante !== 'liste'
     ? photosAffichees()
     : [...new Set((etat.photos ?? []).map(cleDuMatch))].flatMap((cle) => photosDuMatch(cle).slice(0, 3));
@@ -5103,7 +5646,7 @@ function montrerLesRaccourcis() {
     ['Se déplacer', [['← ↑ ↓ →', 'D’une photo à l’autre'], ['Entrée', 'Ouvrir ou sélectionner'], ['Échap', 'Revenir']]],
     ['Trier', [['1 à 5', 'Noter'], ['0', 'Effacer la note'], ['→', 'Dans la pile : triée'], ['←', 'Dans la pile : plus tard'],
       ...(ordi ? [['⇧ C', 'Copier les étiquettes'], ['⇧ V', 'Coller les étiquettes']] : []), ['⌘ Z', 'Annuler']]],
-    ['Sélectionner', [['⇧ clic', 'Jusqu’à cette photo'], ['⌘ clic', 'Une photo de plus']]],
+    ['Sélectionner', [['⇧ clic', 'Jusqu’à cette photo'], ['⌘ clic', 'Une photo de plus'], ['B', 'Mettre dans le post en cours']]],
   ].filter(([, lignes]) => lignes.length);
   const aide = document.createElement('dialog');
   aide.className = 'pht-aide';
@@ -5256,6 +5799,7 @@ function brancher(racine) {
     }
     const t = e.target.closest('[data-ouvrir]');
     if (!t) return;
+    if (enCueillette()) { basculerDansLePost([t.dataset.ouvrir]); return; }
     // Cmd, Ctrl ou Maj + clic sélectionnent d'emblée : le geste du Finder.
     if (!etat.modeSelection && (e.metaKey || e.ctrlKey || e.shiftKey)) {
       etat.modeSelection = true;
@@ -5305,7 +5849,7 @@ function brancher(racine) {
     }
   });
 
-  const accepte = (e) => vueCourante === 'match' && [...(e.dataTransfer?.types ?? [])].includes('Files');
+  const accepte = (e) => vueCourante === 'match' && !enPost() && [...(e.dataTransfer?.types ?? [])].includes('Files');
   racine.addEventListener('dragover', (e) => {
     if (!accepte(e)) return;
     e.preventDefault();
@@ -5562,6 +6106,7 @@ export default {
     brancher(hote);
     brancherOrdi(hote);
     brancherCollections(hote);
+    brancherLePost(hote);
     brancherClavierOrdi();
     // DEUX CHOIX POSSIBLES, une même recherche : pour une parution
     // (`pour-<id>`) ou pour un carrousel (`carrousel-<id>`).
@@ -5578,9 +6123,10 @@ export default {
       history.replaceState(null, '', '#yuno/phototheque');
     }
     const versRecherche = !id || id === RECHERCHE || pour;
-    vueCourante = versRecherche ? 'recherche' : id === ALBUMS ? 'liste' : 'match';
+    vueCourante = versRecherche ? 'recherche' : id === ALBUMS ? 'liste' : id === POSTS ? POSTS : 'match';
     if (versRecherche && !pour) id = RECHERCHE;
     if (cible !== id) {
+      etat.confirmerPost = false;
       etat.modeSelection = false;
       etat.selection = new Set();
       etat.fenetreTri = false;
