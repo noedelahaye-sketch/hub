@@ -8407,3 +8407,6 @@ body[data-espace="yuno"] #vue .lr-tete .pht-post-nom { flex: 0 1 18rem; width: a
 .pht-post-pli > summary svg { transition: transform 0.15s; }
 .pht-post-pli[open] > summary svg { transform: rotate(90deg); }
 @media (max-width: 47.99rem) { .pht-post-gestes > .car-bouton-or { flex: 1 0 100%; justify-content: center; } }
+
+/* « Ajouter des photos », à droite de la tête d'un album (22 décembre 2026). */
+.lr-tete .lr-ajouter { margin-left: auto; min-height: 40px; }

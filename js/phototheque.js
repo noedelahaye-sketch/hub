@@ -51,7 +51,12 @@ function qualiteImport() {
 function choisirQualite(q) {
   try { localStorage.setItem(CLE_QUALITE, q); } catch { /* le choix vaudra pour cette visite */ }
   etat.qualite = q;
+  document.querySelectorAll('[data-pht-ajout]').forEach((el) => { el.textContent = motDeLAjout(); });
 }
+// La qualité se règle dans le panneau Importer : le bouton d'un album la dit
+// quand elle n'est pas celle par défaut, pour qu'aucun original ne se perde sans
+// qu'on l'ait su.
+const motDeLAjout = () => ((etat.qualite ?? qualiteImport()) === 'compressee' ? 'Ajouter en compressé' : 'Ajouter des photos');
 // Le petit sélecteur, partout où l'on importe.
 function choixDeQualite() {
   const q = etat.qualite ?? qualiteImport();
@@ -5332,6 +5337,9 @@ function centreOrdi() {
       ${match ? `<span class="lr-compte">${jourCourt(match.date_debut)}</span>${champCompetition(match)}` : ''}
       ${m ? '<p class="car-etat" data-pht-etat></p>' : ''}
       ${post ? gestesDuPost(post) : ''}
+      ${/* AJOUTER SANS QUITTER L'ALBUM (22 décembre 2026, demande de Noé) : le
+         panneau Importer reste le chemin vers un AUTRE match. */ m && total
+        ? `<button type="button" class="car-bouton-or lr-ajouter" data-pht="choisir">${svg('importer', 16)}<span data-pht-ajout>${motDeLAjout()}</span></button>` : ''}
     </header>
     ${total ? barreDeFiltres() : ''}
     ${corps}

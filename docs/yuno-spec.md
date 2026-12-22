@@ -3870,3 +3870,10 @@ la photothèque classique »*.
   carrousel.
 - L'écran d'abord, le réseau ensuite ; les écritures d'un même post se suivent
   une à une, et un échec remet l'état d'avant.
+
+### « Ajouter des photos » en tête d'un album (22 décembre 2026)
+
+**Demande de Noé** : un bouton en haut à droite de l'album, sur ordinateur. Il
+ouvre le choix des fichiers et les range dans CE match ; le panneau Importer
+reste le chemin vers un autre. S'il est réglé sur « Compressée », il le dit
+(« Ajouter en compressé »).
