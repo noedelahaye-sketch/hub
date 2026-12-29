@@ -8527,6 +8527,14 @@ body[data-espace="yuno"] #vue .jds-equipe h3 {
 .jds-note summary { display: inline-block; padding: 2px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .jds-note p { max-width: 44ch; margin: var(--espace-4) 0; overflow-wrap: anywhere; }
 .jds-insta { overflow-wrap: anywhere; }
+
+/* --- La recherche d'une affiche --- */
+.jds-recherche { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8) var(--espace-16); min-width: 0; font-size: 0.875rem; }
+.jds-recherche p { max-width: 68ch; margin: 0; overflow-wrap: anywhere; }
+.jds-recherche a { color: var(--accent); }
+.jds-recherche .car-puce { min-height: 44px; }
+.jds-recherche .jds-note summary { padding: 12px 0; }
+.jds .jds-recherche .jds-note ul { display: grid; gap: var(--espace-4); max-width: 68ch; margin: 0; padding-left: 1.2em; list-style: disc; overflow-wrap: anywhere; }
 .jds-compte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-4) var(--espace-8); }
 .jds-compte a { color: var(--accent); }
 .jds-compte .car-puce.car-puce-mini { margin-left: 0; }

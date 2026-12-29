@@ -2200,6 +2200,54 @@ export async function recherchesDesMatchs(matchIds) {
   );
 }
 
+// Toutes celles qui attendent, même pour un match passé : son résultat ne reste
+// que sept jours chez le Worker.
+export async function recherchesEnCours() {
+  return verifier(
+    await client.from('recherches_joueurs').select('*').eq('etat', 'en_cours').order('lancee_le', { ascending: false }),
+  );
+}
+
+// La base refuse une seconde recherche en cours pour le même match (23505).
+export async function creerRecherche(matchId) {
+  return verifier(
+    await client.from('recherches_joueurs').insert({ match_id: matchId }).select().single(),
+  );
+}
+
+// `en_cours` dans la condition : un second onglet ne rouvre pas ce qu'un premier
+// a déjà fermé.
+export async function modifierRechercheEnCours(id, champs) {
+  const { error } = await client.from('recherches_joueurs').update(champs).eq('id', id).eq('etat', 'en_cours');
+  if (error) throw error;
+}
+
+// Tous clubs confondus : un joueur transféré se reconnaît à son nom et à sa date.
+export async function joueursParNoms(cles) {
+  return verifier(
+    await client.from('joueurs').select('*, temps:temps_de_jeu(date, minutes)').in('nom_cle', cles),
+  );
+}
+
+// Écrit un plan (`planDEnregistrement`, js/joueurs-regles.js). Chaque étape se
+// rejoue sans dégât ; la recherche n'est fermée qu'ensuite, par l'appelant.
+export async function enregistrerLesJoueurs(plan) {
+  const ecrire = async (requete) => {
+    const { error } = await requete;
+    if (error) throw error;
+  };
+  if (plan.nouveaux.length) await ecrire(client.from('joueurs').insert(plan.nouveaux));
+  if (plan.fiches.length) await ecrire(client.from('joueurs').upsert(plan.fiches));
+  // UN PAR UN, ET SOUS CONDITION : Noé peut avoir collé un compte depuis un autre
+  // écran après notre lecture. C'est la base qui protège le sien.
+  for (const { id, champs } of plan.instagrams) {
+    await ecrire(client.from('joueurs').update(champs).eq('id', id)
+      .or('instagram_source.is.null,instagram_source.neq.main')
+      .or('instagram.is.null,instagram_etat.is.null,instagram_etat.neq.confirme'));
+  }
+  if (plan.temps.length) await ecrire(client.from('temps_de_jeu').upsert(plan.temps, { onConflict: 'joueur_id,date' }));
+}
+
 export async function joueursChoisis(matchIds) {
   if (!matchIds.length) return [];
   return verifier(

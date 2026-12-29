@@ -1,6 +1,6 @@
 # Les joueurs de la semaine (site Yuno)
 
-Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0, 1 et 2 faites** — voir « Où on en est », en fin de page.
+Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0 à 3 faites** — voir « Où on en est », en fin de page.
 
 ## Le besoin
 
@@ -143,4 +143,14 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 - **Un compte retiré l'est aussi des phrases** (`remarque`, `problemes`), où Claude pourrait le citer.
 - **Un dépôt refusé pour son secret (401) ne laisse aucune trace dans la réserve** : la recherche reste « en cours » jusqu'aux 30 minutes. C'est arrivé au premier essai, une faute de frappe dans l'adresse du secret réseau (la lettre l pour le chiffre 1). Le lien vers la session dit alors ce qui s'est passé.
 
-**À savoir pour l'étape 3** : le résultat de Brest-Marseille n'est PAS dans Supabase. Il s'efface de la réserve sept jours après son dépôt. Ce qui est `confirme` ou `instagram_source = 'main'` ne s'écrase jamais.
+**Étape 3, faite.** Le bouton, le suivi et l'enregistrement (`js/joueurs.js`, `js/joueurs-cloud.js`), les règles dans `js/joueurs-regles.js` (`planDEnregistrement`), éprouvées par `node tools/essai-joueurs.mjs`. Brest-Marseille est passé par ce chemin : 43 joueurs et 215 minutes en base, identiques au résultat du Worker.
+
+- **Un bouton par affiche cochée**, et non un seul pour toutes : chaque lancement ouvre une session Claude.
+- **La ligne en base d'abord, le Worker ensuite** : l'index unique arrête le double clic et le second onglet.
+- **Le site relit toutes les recherches en cours**, même d'un match passé, toutes les vingt secondes tant que la page est visible. La recherche n'est fermée qu'APRÈS l'enregistrement : coupé au milieu, il se rejoue sans doublon.
+- **La base protège elle-même les Instagram de Noé** : l'écriture porte la condition « ni `main`, ni `confirme` ».
+- **Deux dates de naissance qui se contredisent : la plus récente reste.** L'erreur peut cacher un lien, jamais montrer celui d'un mineur.
+- **Pas de bouton si un des clubs n'est pas dans le vivier** : ses joueurs n'auraient nulle part où se ranger.
+- Un joueur sans ligne sur les cinq derniers matchs de son club quitte la liste, mais reste en base.
+
+**À savoir pour l'étape 4** : aucun bouton « Copier » ni « Message envoyé » pour l'instant.

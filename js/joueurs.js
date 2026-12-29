@@ -2,9 +2,10 @@
 // docs/joueurs-spec.md).
 //
 // Noé choisit ses affiches du week-end, voit les joueurs des deux équipes avec
-// leurs minutes et leur Instagram, et coche ceux qu'il va contacter. L'écran NE
-// LANCE PAS ENCORE la recherche (étapes 2 et 3) et n'aide pas encore à écrire
-// (étape 4) : il ne montre donc aucun bouton pour ça.
+// leurs minutes et leur Instagram, et coche ceux qu'il va contacter. Il lance la
+// recherche de Claude, la suit, et enregistre son résultat dès qu'il est prêt —
+// ou à la prochaine ouverture : le Worker le garde sept jours. L'écran n'aide pas
+// encore à écrire (étape 4) : il ne montre donc aucun bouton pour ça.
 //
 // Il se monte dans un hôte que le site réécrit à chaque rendu, comme le
 // carrousel : son état vit ici, au niveau du module.
@@ -13,15 +14,22 @@ import * as api from './api.js';
 import { depuisDateISO, echapper, echeanceLisible } from './format.js';
 import { messageCourt } from './bulle.js';
 import { modifierAussitot, retirerAussitot, ajouterAussitot } from './ecriture.js';
+import { lancerRecherche, lireRecherche } from './joueurs-cloud.js';
 import { LOGOS_CLUBS } from './logos-clubs.js';
 import {
   adresseInstagram,
   ageLe,
   cleDuNom,
   compteInstagram,
+  comptesConnus,
+  dansLaListe,
+  depuisCombien,
   derniersMatchs,
+  jamaisPartie,
   jourDuMatch,
+  messageDuResultat,
   minutesDuJoueur,
+  planDEnregistrement,
   semaineDesAffiches,
   statutAge,
   trierLesJoueurs,
@@ -34,6 +42,8 @@ const DIVISIONS = {
 const TRIS = { total: 'Total', dernier: 'Dernier match', nom: 'Nom' };
 // Revenir sur la page relit la base, mais pas à chaque redessin du site.
 const RELIRE_APRES_MS = 15 * 1000;
+// Une recherche dure de cinq à quinze minutes : trois regards par minute suffisent.
+const SUIVRE_TOUS_LES_MS = 20 * 1000;
 
 const etat = {
   charge: false,
@@ -44,6 +54,8 @@ const etat = {
   recherches: [],
   choix: [],
   contacts: [],
+  pistes: new Map(),  // nom du club → son identifiant dans le vivier
+  lancements: new Set(), // les affiches dont l'appel est en route
   selection: null,   // Set d'identifiants de matchs ; null = pas encore décidé
   division: 'ligue1',
   equipe: '',
@@ -54,6 +66,8 @@ const etat = {
 
 let hote = null;
 let enCours = null;
+let minuterie = null;
+let suiviEnVol = false;
 
 // --- Le chargement -----------------------------------------------------------
 
@@ -91,17 +105,20 @@ async function charger() {
         });
       const ids = affiches.map((affiche) => affiche.id);
       const clubs = affiches.flatMap((a) => a.clubs.map((c) => c.pisteId)).filter(Boolean);
-      const [joueurs, recherches, choix] = await Promise.all([
+      const [joueurs, desAffiches, choix, enAttente] = await Promise.all([
         api.joueursDesClubs([...new Set(clubs)]),
         api.recherchesDesMatchs(ids),
         api.joueursChoisis(ids),
+        api.recherchesEnCours(),
       ]);
+      const recherches = [...desAffiches, ...enAttente.filter((r) => !desAffiches.some((d) => d.id === r.id))];
       Object.assign(etat, {
         affiches, joueurs, recherches, choix, contacts,
+        pistes: new Map(pistes.map((piste) => [piste.nom, piste.id])),
         charge: true, echec: false, chargeLe: Date.now(),
       });
-      // À la première visite, on ouvre ce qui a déjà ses joueurs.
-      etat.selection ??= new Set(affiches.filter((a) => rechercheDe(a)?.etat === 'terminee').map((a) => a.id));
+      // À la première visite, on ouvre ce qui a déjà ses joueurs, ou les attend.
+      etat.selection ??= new Set(affiches.filter((a) => ['terminee', 'en_cours'].includes(rechercheDe(a)?.etat)).map((a) => a.id));
       const divisions = new Set(affiches.map((a) => a.division));
       if (!divisions.has(etat.division)) etat.division = [...divisions][0] ?? 'ligue1';
     } catch (erreur) {
@@ -110,6 +127,7 @@ async function charger() {
     } finally {
       enCours = null;
       dessiner();
+      suivre();
     }
   })();
   return enCours;
@@ -130,6 +148,138 @@ function contactDe(joueur) {
   return etat.contacts.find((c) => c.id === joueur.contact_id)
     ?? etat.contacts.find((c) => c.type === 'joueur' && cleDuNom(c.nom) === joueur.nom_cle)
     ?? null;
+}
+
+// --- La recherche ------------------------------------------------------------
+
+const seulEnCours = (r) => r.etat === 'en_cours';
+const derniereDe = (affiche) => etat.recherches.find((r) => r.match_id === affiche.id) ?? null;
+
+// LA LIGNE EN BASE D'ABORD, LE WORKER ENSUITE : l'index unique refuse une seconde
+// recherche pour ce match, c'est lui qui arrête un double clic ou un second
+// onglet. Chaque appel au Worker ouvre une session Claude.
+async function chercher(affiche) {
+  if (etat.lancements.has(affiche.id) || derniereDe(affiche)?.etat === 'en_cours') return;
+  etat.lancements.add(affiche.id);
+  dessinerLesListes();
+  let recherche = null;
+  try {
+    recherche = await api.creerRecherche(affiche.id);
+    etat.recherches.unshift(recherche);
+    const [domicile, exterieur] = affiche.clubs;
+    const { statut, corps } = await lancerRecherche({
+      recherche_id: recherche.id,
+      club_domicile: domicile.nom,
+      club_exterieur: exterieur.nom,
+      date_match: affiche.date,
+      comptes_connus: comptesConnus(etat.joueurs, affiche.clubs, affiche.date),
+    });
+    if (statut === 202) {
+      if (corps.session_url) {
+        recherche.session_url = corps.session_url;
+        await api.modifierRechercheEnCours(recherche.id, { session_url: corps.session_url });
+      }
+    } else {
+      await fermer(recherche, 'echouee', [corps.erreur, ...(corps.details ?? [])].filter(Boolean).join('\n'));
+    }
+  } catch (erreur) {
+    console.error('Lancement de la recherche impossible', erreur);
+    if (erreur?.code === '23505') {
+      messageCourt('Une recherche est déjà en cours pour ce match.');
+      charger();
+    } else if (!recherche) messageCourt("La recherche n'a pas pu être lancée.");
+    // Sinon on ne sait pas si elle est partie : le suivi le demandera au Worker,
+    // et rien n'est relancé d'ici là.
+  } finally {
+    etat.lancements.delete(affiche.id);
+    redessinerLeSuivi();
+    hote?.querySelector(`[data-jds-recherche="${affiche.id}"]`)?.focus({ preventScroll: true });
+    programmerLeSuivi();
+  }
+}
+
+async function fermer(recherche, issue, message, quand = new Date().toISOString()) {
+  const champs = { etat: issue, message: message || null, terminee_le: quand };
+  await api.modifierRechercheEnCours(recherche.id, champs);
+  Object.assign(recherche, champs, { souci: false });
+}
+
+function programmerLeSuivi() {
+  clearTimeout(minuterie);
+  minuterie = null;
+  if (hote?.isConnected && !document.hidden && etat.recherches.some(seulEnCours)) {
+    minuterie = setTimeout(suivre, SUIVRE_TOUS_LES_MS);
+  }
+}
+
+async function suivre() {
+  if (suiviEnVol) return;
+  suiviEnVol = true;
+  let change = false;
+  try {
+    for (const recherche of etat.recherches.filter(seulEnCours)) {
+      if (etat.lancements.has(recherche.match_id)) continue;
+      try {
+        change = (await suivreUne(recherche)) || change;
+      } catch (erreur) {
+        // Le résultat reste chez le Worker : on réessaie au tour suivant.
+        console.error('Suivi de la recherche impossible', erreur);
+        change = change || !recherche.souci;
+        recherche.souci = true;
+      }
+    }
+  } finally {
+    suiviEnVol = false;
+    if (change) redessinerLeSuivi();
+    else mettreLesDureesAJour();
+    programmerLeSuivi();
+  }
+}
+
+// Rend `true` quand l'écran a quelque chose de neuf à dire.
+async function suivreUne(recherche) {
+  const { statut, corps } = await lireRecherche(recherche.id);
+  if (statut === 404) {
+    if (!jamaisPartie(recherche)) return false;
+    await fermer(recherche, 'echouee', "Elle n'est pas partie, ou son résultat a plus de sept jours.");
+    return true;
+  }
+  if (statut !== 200) throw new Error(corps.erreur ?? `Le Worker a répondu ${statut}.`);
+
+  let change = Boolean(recherche.souci);
+  recherche.souci = false;
+  if (corps.session_url && !recherche.session_url) {
+    await api.modifierRechercheEnCours(recherche.id, { session_url: corps.session_url });
+    recherche.session_url = corps.session_url;
+    change = true;
+  }
+  if (corps.etat === 'echouee') {
+    await fermer(recherche, 'echouee', [corps.message, ...(corps.refus ?? [])].filter(Boolean).join('\n'));
+    return true;
+  }
+  if (corps.etat !== 'terminee') return change;
+
+  await enregistrer(corps.resultat);
+  await fermer(recherche, 'terminee', messageDuResultat(corps.resultat), new Date(corps.resultat.depose_le).toISOString());
+  const clubs = etat.affiches.flatMap((a) => a.clubs.map((c) => c.pisteId)).filter(Boolean);
+  etat.joueurs = await api.joueursDesClubs([...new Set(clubs)]);
+  messageCourt(`Les joueurs de ${corps.resultat.clubs.map((c) => c.nom).join(' – ')} sont arrivés.`);
+  return true;
+}
+
+async function enregistrer(resultat, dernierEssai = false) {
+  const cles = [...new Set(resultat.clubs.flatMap((club) => club.joueurs.map((j) => cleDuNom(j.nom))))];
+  const plan = planDEnregistrement(
+    resultat, await api.joueursParNoms(cles), (nom) => etat.pistes.get(nom),
+    { nouvelId: () => crypto.randomUUID(), maintenant: new Date().toISOString() },
+  );
+  try {
+    await api.enregistrerLesJoueurs(plan);
+  } catch (erreur) {
+    // Un autre onglet vient d'enregistrer les mêmes : on relit, et on complète.
+    if (erreur?.code !== '23505' || dernierEssai) throw erreur;
+    await enregistrer(resultat, true);
+  }
 }
 
 // --- Le dessin ---------------------------------------------------------------
@@ -182,6 +332,46 @@ function blocAffiches() {
         : ''}
       <ul class="jds-affiches">${visibles.map(ligneAffiche).join('')}</ul>
     </section>`;
+}
+
+function lienDeSession(recherche) {
+  return recherche.session_url?.startsWith('https://claude.ai/')
+    ? `<a href="${echapper(recherche.session_url)}" target="_blank" rel="noopener noreferrer">Voir la session</a>`
+    : '';
+}
+
+function blocRecherche(affiche) {
+  const recherche = derniereDe(affiche);
+  const cadre = (contenu) =>
+    `<div class="jds-recherche" data-jds-recherche="${echapper(affiche.id)}" tabindex="-1">${contenu}</div>`;
+  if (etat.lancements.has(affiche.id)) return cadre('<p role="status">Lancement de la recherche…</p>');
+  if (recherche?.etat === 'en_cours') {
+    return cadre(`
+      <p role="status">Recherche en cours, <span data-jds-depuis="${echapper(recherche.lancee_le)}">${depuisCombien(recherche.lancee_le)}</span>.
+        Tu peux fermer le site, le résultat t'attendra. ${lienDeSession(recherche)}</p>
+      ${recherche.souci ? '<p class="jds-discret">Le dernier essai de lecture n\'a pas abouti. Le site réessaie tout seul.</p>' : ''}`);
+  }
+  const inconnu = affiche.clubs.find((club) => !club.pisteId);
+  if (inconnu) {
+    return cadre(`<p class="jds-discret">${echapper(inconnu.nom)} n'est pas dans ton vivier : la recherche demande les deux clubs.</p>`);
+  }
+  const bouton = (nom, classe) =>
+    `<button type="button" class="${classe}" data-jds-chercher="${echapper(affiche.id)}"
+      aria-label="${nom}, ${echapper(nomDe(affiche))}">${nom}</button>`;
+  if (!recherche) return cadre(bouton('Chercher les joueurs', 'car-bouton-or'));
+
+  const lignes = (recherche.message ?? '').split('\n').filter(Boolean);
+  if (recherche.etat === 'echouee') {
+    return cadre(`
+      <p>La dernière recherche n'a pas abouti. ${lignes.length ? texteRemarque(lignes[0]) : ''} ${lienDeSession(recherche)}</p>
+      ${bouton('Relancer la recherche', 'car-puce')}`);
+  }
+  return cadre(`
+    ${bouton('Mettre à jour les joueurs', 'car-puce')}
+    ${lignes.length
+      ? `<details class="jds-note"><summary>À savoir sur cette recherche (${lignes.length})</summary>
+          <ul>${lignes.map((ligne) => `<li>${texteRemarque(ligne)}</li>`).join('')}</ul></details>`
+      : ''}`);
 }
 
 // Une remarque cite souvent ses sources en clair : l'adresse entière prendrait
@@ -278,7 +468,7 @@ function tableauEquipe(club, affiche) {
   // matchs, n'est plus de la liste : la règle est « au moins une minute ».
   const actifs = joueurs
     .map((joueur) => ({ joueur, minutes: minutesDuJoueur(joueur, matchs) }))
-    .filter(({ minutes }) => minutes.total > 0 || minutes.detail.every((m) => m === null));
+    .filter(({ joueur, minutes }) => dansLaListe(joueur, minutes, matchs));
   const lignes = trierLesJoueurs(actifs.filter(({ joueur }) => joueur.nom_cle.includes(cherche)), etat.tri);
 
   return `
@@ -352,6 +542,7 @@ function listes() {
         <section class="jds-bloc">
           <h2 class="jds-titre">${echapper(nomDe(affiche))}
             <span class="jds-discret">${echapper(jourDuMatch(affiche.date))}</span></h2>
+          ${blocRecherche(affiche)}
           ${clubs.map((club) => tableauEquipe(club, affiche)).join('')}
         </section>`)
       .join('')}`;
@@ -367,7 +558,7 @@ function dessiner() {
     return;
   }
   hote.innerHTML = etat.affiches.length
-    ? `${blocAffiches()}<div data-jds-outils>${outils()}</div><div data-jds-listes>${listes()}</div>`
+    ? `<div data-jds-affiches>${blocAffiches()}</div><div data-jds-outils>${outils()}</div><div data-jds-listes>${listes()}</div>`
     : `<p class="vide">Les prochaines affiches de tes clubs s'afficheront ici.</p>`;
 }
 
@@ -382,11 +573,34 @@ function dessinerLesListes() {
   const cle = ['jdsChoisir', 'jdsColler', 'jdsConfirmer'].find((nom) => actif?.dataset[nom]);
   const { jdsPour } = actif?.dataset ?? {};
   const valeur = cle ? actif.dataset[cle] : null;
+  // Un résultat peut arriver pendant qu'on colle un compte : la saisie survit.
+  const saisie = etat.collage ? zone.querySelector('[data-jds-collage] input') : null;
   zone.innerHTML = listes();
+  const champ = saisie && zone.querySelector('[data-jds-collage] input');
+  if (champ && champ.closest('form').dataset.jdsCollage === saisie.closest('form')?.dataset.jdsCollage) {
+    champ.value = saisie.value;
+    if (actif === saisie) champ.focus({ preventScroll: true });
+  }
   if (!cle) return;
   [...zone.querySelectorAll('input, button')]
     .find((el) => el.dataset[cle] === valeur && (!jdsPour || el.dataset.jdsPour === jdsPour))
     ?.focus({ preventScroll: true });
+}
+
+// Ce que le suivi change : l'état d'une affiche en haut, sa section en dessous.
+function redessinerLeSuivi() {
+  const zone = hote?.querySelector('[data-jds-affiches]');
+  if (!zone) return dessiner();
+  const match = zone.contains(document.activeElement) ? document.activeElement.dataset.jdsMatch : null;
+  zone.innerHTML = blocAffiches();
+  if (match) zone.querySelector(`[data-jds-match="${match}"]`)?.focus({ preventScroll: true });
+  dessinerLesListes();
+}
+
+function mettreLesDureesAJour() {
+  for (const el of hote?.querySelectorAll('[data-jds-depuis]') ?? []) {
+    el.textContent = depuisCombien(el.dataset.jdsDepuis);
+  }
 }
 
 // --- Les gestes --------------------------------------------------------------
@@ -418,7 +632,10 @@ function auClic(evenement) {
   if (!cible) return;
   const { dataset } = cible;
   if ('jdsRecharger' in dataset) { etat.echec = false; dessiner(); charger(); }
-  else if (dataset.jdsDivision) {
+  else if (dataset.jdsChercher) {
+    const affiche = etat.affiches.find((a) => a.id === dataset.jdsChercher);
+    if (affiche) chercher(affiche);
+  } else if (dataset.jdsDivision) {
     etat.division = dataset.jdsDivision;
     dessiner();
     hote.querySelector(`[data-jds-division="${etat.division}"]`)?.focus();
@@ -492,6 +709,11 @@ function auClavier(evenement) {
   }
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(minuterie);
+  else if (hote?.isConnected && etat.recherches.some(seulEnCours)) suivre();
+});
+
 export default {
   /** @param {HTMLElement} element */
   monter(element) {
@@ -504,5 +726,6 @@ export default {
     hote.addEventListener('keydown', auClavier);
     dessiner();
     if (Date.now() - etat.chargeLe > RELIRE_APRES_MS) charger();
+    else programmerLeSuivi();
   },
 };
