@@ -8528,6 +8528,21 @@ body[data-espace="yuno"] #vue .jds-equipe h3 {
 .jds-note p { max-width: 44ch; margin: var(--espace-4) 0; overflow-wrap: anywhere; }
 .jds-insta { overflow-wrap: anywhere; }
 
+/* --- Écrire aux joueurs cochés --- */
+.jds-contacts { min-width: 0; padding: var(--espace-12) var(--espace-16); background: var(--fond-carte); border-radius: var(--rayon-carte); }
+.jds-contacts summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--espace-4) var(--espace-12); padding: var(--espace-8) 0; cursor: pointer; }
+.jds-contacts-titre { font-size: 1.125rem; font-weight: 700; }
+.jds-contacts p { max-width: 68ch; margin: 0; }
+.jds-contacts a:not(.car-puce) { color: var(--accent); }
+.jds-contacts .jds-message { margin: var(--espace-8) 0; padding-left: var(--espace-12); border-left: 2px solid var(--bordure); white-space: pre-line; font-size: 0.875rem; }
+.jds ul.jds-cartes { display: grid; gap: 0; margin: var(--espace-12) 0 0; padding: 0; list-style: none; }
+.jds ul.jds-cartes > .jds-carte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8) var(--espace-16); min-width: 0; margin: 0; padding: var(--espace-8) 0; background: none; border: 0; border-top: 1px solid var(--bordure); border-radius: 0; }
+.jds-carte-nom { flex: 1 1 11rem; min-width: 0; }
+.jds-carte-nom > * { display: block; overflow-wrap: anywhere; }
+.jds-parti .jds-carte-nom strong { font-weight: 500; color: var(--texte-discret); }
+.jds-gestes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8); }
+.jds-gestes .car-puce { min-height: 44px; font-weight: 400; text-decoration: none; }
+
 /* --- La recherche d'une affiche --- */
 .jds-recherche { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8) var(--espace-16); min-width: 0; font-size: 0.875rem; }
 .jds-recherche p { max-width: 68ch; margin: 0; overflow-wrap: anywhere; }

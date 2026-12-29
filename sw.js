@@ -103,6 +103,7 @@ const COQUILLE = [
   'js/joueurs.js',
   'js/joueurs-regles.js',
   'js/joueurs-cloud.js',
+  'js/envois.js',
   'js/exif.js',
   'js/tri-photos.js',
   'js/zip.js',

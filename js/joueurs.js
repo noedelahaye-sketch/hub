@@ -4,8 +4,9 @@
 // Noé choisit ses affiches du week-end, voit les joueurs des deux équipes avec
 // leurs minutes et leur Instagram, et coche ceux qu'il va contacter. Il lance la
 // recherche de Claude, la suit, et enregistre son résultat dès qu'il est prêt —
-// ou à la prochaine ouverture : le Worker le garde sept jours. L'écran n'aide pas
-// encore à écrire (étape 4) : il ne montre donc aucun bouton pour ça.
+// ou à la prochaine ouverture : le Worker le garde sept jours. Pour chaque joueur
+// coché, il prépare le message, ouvre son Instagram et note l'envoi. AUCUN
+// message ne part d'ici : c'est Noé qui écrit, lui-même.
 //
 // Il se monte dans un hôte que le site réécrit à chaque rendu, comme le
 // carrousel : son état vit ici, au niveau du module.
@@ -15,6 +16,7 @@ import { depuisDateISO, echapper, echeanceLisible } from './format.js';
 import { messageCourt } from './bulle.js';
 import { modifierAussitot, retirerAussitot, ajouterAussitot } from './ecriture.js';
 import { lancerRecherche, lireRecherche } from './joueurs-cloud.js';
+import { statutApresEnvoi } from './envois.js';
 import { LOGOS_CLUBS } from './logos-clubs.js';
 import {
   adresseInstagram,
@@ -22,13 +24,17 @@ import {
   cleDuNom,
   compteInstagram,
   comptesConnus,
+  contactDuJoueur,
   dansLaListe,
   depuisCombien,
   derniersMatchs,
+  ficheDuJoueur,
   jamaisPartie,
   jourDuMatch,
   messageDuResultat,
+  messagePour,
   minutesDuJoueur,
+  modelePourJoueur,
   planDEnregistrement,
   semaineDesAffiches,
   statutAge,
@@ -54,6 +60,8 @@ const etat = {
   recherches: [],
   choix: [],
   contacts: [],
+  modeles: [],
+  contactsReplies: false,
   pistes: new Map(),  // nom du club → son identifiant dans le vivier
   lancements: new Set(), // les affiches dont l'appel est en route
   selection: null,   // Set d'identifiants de matchs ; null = pas encore décidé
@@ -68,6 +76,7 @@ let hote = null;
 let enCours = null;
 let minuterie = null;
 let suiviEnVol = false;
+let surEnvoi = () => {};
 
 // --- Le chargement -----------------------------------------------------------
 
@@ -84,8 +93,8 @@ async function charger() {
   if (enCours) return enCours;
   enCours = (async () => {
     try {
-      const [matchs, pistes, contacts] = await Promise.all([
-        affichesDeLaSemaine(), api.pistesToutes(), api.contactsTous(),
+      const [matchs, pistes, contacts, modeles] = await Promise.all([
+        affichesDeLaSemaine(), api.pistesToutes(), api.contactsTous(), api.modelesTous(),
       ]);
       const parId = new Map(pistes.map((piste) => [piste.id, piste]));
       const parNom = new Map(pistes.map((piste) => [piste.nom, piste]));
@@ -113,7 +122,7 @@ async function charger() {
       ]);
       const recherches = [...desAffiches, ...enAttente.filter((r) => !desAffiches.some((d) => d.id === r.id))];
       Object.assign(etat, {
-        affiches, joueurs, recherches, choix, contacts,
+        affiches, joueurs, recherches, choix, contacts, modeles,
         pistes: new Map(pistes.map((piste) => [piste.nom, piste.id])),
         charge: true, echec: false, chargeLe: Date.now(),
       });
@@ -143,12 +152,7 @@ function rechercheDe(affiche) {
 const choixDe = (joueurId, matchId) =>
   etat.choix.find((c) => c.joueur_id === joueurId && c.match_id === matchId);
 
-// La fiche du réseau, si elle existe : par son lien, sinon par son nom.
-function contactDe(joueur) {
-  return etat.contacts.find((c) => c.id === joueur.contact_id)
-    ?? etat.contacts.find((c) => c.type === 'joueur' && cleDuNom(c.nom) === joueur.nom_cle)
-    ?? null;
-}
+const contactDe = (joueur) => contactDuJoueur(joueur, etat.contacts);
 
 // --- La recherche ------------------------------------------------------------
 
@@ -525,9 +529,72 @@ function outils() {
     </div>`;
 }
 
+// --- Écrire aux joueurs cochés ---
+
+function carteContact({ choix, joueur, affiche }) {
+  const id = echapper(choix.id);
+  const cadre = (contenu) => `<li class="jds-carte${choix.envoye_le ? ' jds-parti' : ''}" data-jds-carte="${id}" tabindex="-1">${contenu}</li>`;
+  const club = affiche.clubs.find((c) => c.pisteId === joueur.piste_id);
+  const tete = `<div class="jds-carte-nom"><strong>${echapper(joueur.nom)}</strong>
+    <span class="jds-discret">${echapper(club?.nom ?? '')}</span></div>`;
+  // Coché majeur, puis une date de naissance corrigée : plus de message direct.
+  if (statutAge(joueur.date_naissance, affiche.date) !== 'majeur') {
+    return cadre(`${tete}<p class="jds-discret">Âge à vérifier, passer par le club.</p>`);
+  }
+  if (choix.envoye_le) {
+    return cadre(`${tete}<p class="jds-suivi">Message envoyé ${echapper(echeanceLisible(new Date(choix.envoye_le)))}</p>`);
+  }
+  const dernier = contactDe(joueur)?.date_dernier_envoi;
+  const adresse = adresseInstagram(joueur.instagram ?? '');
+  const nom = echapper(joueur.nom);
+  return cadre(`${tete}
+    ${dernier ? `<p class="jds-suivi">Déjà écrit ${echapper(echeanceLisible(depuisDateISO(dernier)))}</p>` : ''}
+    <div class="jds-gestes">
+      <button type="button" class="car-puce" data-jds-copier="${id}" aria-label="Copier le message pour ${nom}">Copier le message</button>
+      ${adresse
+        ? `<a class="car-puce" href="${echapper(adresse)}" target="_blank" rel="noopener noreferrer"
+            aria-label="Ouvrir l'Instagram de ${nom}">Ouvrir Instagram</a>`
+        : `<span class="jds-discret">Pas encore d'Instagram</span>`}
+      <button type="button" class="car-puce" data-jds-envoye="${id}" ${choix.enVol ? 'disabled' : ''}
+        aria-label="Message envoyé à ${nom}">Message envoyé</button>
+    </div>`);
+}
+
+// Un choix, avec son joueur et son affiche. Un joueur parti d'un club suivi, ou
+// une affiche passée, n'a plus de carte.
+function choixComplet(choix) {
+  const joueur = etat.joueurs.find((j) => j.id === choix.joueur_id);
+  const affiche = etat.affiches.find((a) => a.id === choix.match_id);
+  return joueur && affiche ? { choix, joueur, affiche } : null;
+}
+
+function blocContacts() {
+  const cartes = etat.choix.map(choixComplet).filter(Boolean)
+    .sort((a, b) => Boolean(a.choix.envoye_le) - Boolean(b.choix.envoye_le)
+      || a.affiche.date.localeCompare(b.affiche.date) || a.joueur.nom.localeCompare(b.joueur.nom, 'fr'));
+  if (!cartes.length) return '';
+  const envoyes = cartes.filter(({ choix }) => choix.envoye_le).length;
+  const { affiche } = cartes[0];
+  const exemple = messagePour(modelePourJoueur(etat.modeles), {
+    adversaire: adversaireDe(cartes[0].joueur, affiche), dateMatch: affiche.date,
+  });
+  return `
+    <details class="jds-contacts" data-jds-contacts ${etat.contactsReplies ? '' : 'open'}>
+      <summary><span class="jds-contacts-titre">À contacter</span>
+        <span class="jds-discret">${cartes.length} joueur${cartes.length > 1 ? 's' : ''}${envoyes ? ` · ${envoyes} message${envoyes > 1 ? 's' : ''} envoyé${envoyes > 1 ? 's' : ''}` : ''}</span></summary>
+      <p class="jds-message">${echapper(exemple)}</p>
+      <p class="jds-discret">L'adversaire et le jour se remplissent pour chacun.
+        <a href="#yuno/messages">Modifier le modèle</a></p>
+      <ul class="jds-cartes">${cartes.map(carteContact).join('')}</ul>
+    </details>`;
+}
+
+const adversaireDe = (joueur, affiche) =>
+  affiche.clubs.find((club) => club.pisteId !== joueur.piste_id)?.nom ?? '';
+
 function listes() {
   const affiches = affichesChoisies();
-  if (!affiches.length) return `<p class="vide">Choisis une affiche pour voir ses joueurs.</p>`;
+  if (!affiches.length) return `${blocContacts()}<p class="vide">Choisis une affiche pour voir ses joueurs.</p>`;
   const choisis = new Set(
     etat.choix.filter((c) => etat.affiches.some((a) => a.id === c.match_id)).map((c) => c.joueur_id),
   ).size;
@@ -535,6 +602,7 @@ function listes() {
     <p class="jds-discret jds-compte-choisis" role="status">${choisis
       ? `<span class="chiffre">${choisis}</span> joueur${choisis > 1 ? 's' : ''} à contacter cette semaine`
       : 'Coche les joueurs que tu veux contacter'} · repère : 5 à 8</p>
+    ${blocContacts()}
     ${affiches
       .map((affiche) => ({ affiche, clubs: affiche.clubs.filter((c) => !etat.equipe || c.nom === etat.equipe) }))
       .filter(({ clubs }) => clubs.length)
@@ -570,7 +638,7 @@ function dessinerLesListes() {
   // Le focus revient sur le même contrôle : au clavier, cocher un joueur ne doit
   // pas renvoyer en haut de la page.
   const actif = zone.contains(document.activeElement) ? document.activeElement : null;
-  const cle = ['jdsChoisir', 'jdsColler', 'jdsConfirmer'].find((nom) => actif?.dataset[nom]);
+  const cle = ['jdsChoisir', 'jdsColler', 'jdsConfirmer', 'jdsCopier', 'jdsEnvoye'].find((nom) => actif?.dataset[nom]);
   const { jdsPour } = actif?.dataset ?? {};
   const valeur = cle ? actif.dataset[cle] : null;
   // Un résultat peut arriver pendant qu'on colle un compte : la saisie survit.
@@ -618,6 +686,66 @@ function choisir(joueurId, matchId) {
   }
 }
 
+async function copier(choixId) {
+  const complet = choixComplet(etat.choix.find((c) => c.id === choixId) ?? {});
+  if (!complet) return;
+  const { joueur, affiche } = complet;
+  const texte = messagePour(modelePourJoueur(etat.modeles), {
+    adversaire: adversaireDe(joueur, affiche), dateMatch: affiche.date,
+  });
+  try {
+    await navigator.clipboard.writeText(texte);
+    messageCourt(`Message pour ${joueur.nom} copié.`);
+  } catch (erreur) {
+    console.error('Copie impossible', erreur);
+    messageCourt("Le message n'a pas pu être copié.");
+  }
+}
+
+// L'ENVOI SE POSE D'ABORD, LE RÉSEAU SUIT : la base n'accepte la marque qu'une
+// fois, donc un double clic ou un second onglet ne comptent pas deux messages.
+async function noterEnvoye(choixId) {
+  const complet = choixComplet(etat.choix.find((c) => c.id === choixId) ?? {});
+  if (!complet || complet.choix.enVol || complet.choix.envoye_le) return;
+  const { choix, joueur, affiche } = complet;
+  choix.enVol = true;
+  choix.envoye_le = new Date().toISOString();
+  dessinerLesListes();
+  hote?.querySelector(`[data-jds-carte="${choixId}"]`)?.focus({ preventScroll: true });
+
+  let marque = null;
+  try {
+    marque = await api.marquerEnvoye(choix.id);
+    if (!marque) {
+      messageCourt('Ce message était déjà noté.');
+      charger();
+      return;
+    }
+    let contact = contactDe(joueur);
+    if (!contact) {
+      const club = affiche.clubs.find((c) => c.pisteId === joueur.piste_id)?.nom ?? null;
+      contact = await api.creerContact(ficheDuJoueur(joueur, club));
+      etat.contacts.push(contact);
+    }
+    if (joueur.contact_id !== contact.id) {
+      await api.modifierJoueur(joueur.id, { contact_id: contact.id });
+      joueur.contact_id = contact.id;
+    }
+    const { contact: aJour } = await api.enregistrerEnvoi({ contact, statut: statutApresEnvoi(contact.statut) });
+    Object.assign(contact, aJour);
+    surEnvoi();
+    messageCourt(`Message à ${joueur.nom} noté dans ton réseau.`);
+  } catch (erreur) {
+    console.error('Envoi impossible à noter', erreur);
+    choix.envoye_le = null;
+    if (marque) await api.retirerLaMarque(choix.id).catch((souci) => console.error('Marque restée posée', souci));
+    messageCourt("L'envoi n'a pas pu être noté.");
+  } finally {
+    delete choix.enVol;
+    dessinerLesListes();
+  }
+}
+
 // CE QUE NOÉ POSE LUI-MÊME VAUT `confirme`, et sa source dit « main » : une
 // recherche à venir ne l'écrasera pas.
 function garderInstagram(joueur, adresse) {
@@ -632,6 +760,8 @@ function auClic(evenement) {
   if (!cible) return;
   const { dataset } = cible;
   if ('jdsRecharger' in dataset) { etat.echec = false; dessiner(); charger(); }
+  else if (dataset.jdsCopier) copier(dataset.jdsCopier);
+  else if (dataset.jdsEnvoye) noterEnvoye(dataset.jdsEnvoye);
   else if (dataset.jdsChercher) {
     const affiche = etat.affiches.find((a) => a.id === dataset.jdsChercher);
     if (affiche) chercher(affiche);
@@ -702,6 +832,11 @@ function aLaSaisie(evenement) {
   } else evenement.target.setCustomValidity?.('');
 }
 
+// `toggle` ne remonte pas : on l'attrape en capture. Le pli survit aux redessins.
+function auPli(evenement) {
+  if ('jdsContacts' in evenement.target.dataset) etat.contactsReplies = !evenement.target.open;
+}
+
 function auClavier(evenement) {
   if (evenement.key === 'Escape' && evenement.target.closest('[data-jds-collage]')) {
     evenement.stopPropagation();
@@ -715,8 +850,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 export default {
-  /** @param {HTMLElement} element */
-  monter(element) {
+  /**
+   * @param {HTMLElement} element
+   * @param {{ surEnvoi?: () => void }} [options] prévenu quand le réseau vient de changer
+   */
+  monter(element, options = {}) {
+    surEnvoi = options.surEnvoi ?? (() => {});
     // L'hôte est neuf à chaque rendu du site : ses écouteurs le sont aussi.
     hote = element;
     hote.addEventListener('click', auClic);
@@ -724,6 +863,7 @@ export default {
     hote.addEventListener('submit', aLEnvoi);
     hote.addEventListener('input', aLaSaisie);
     hote.addEventListener('keydown', auClavier);
+    hote.addEventListener('toggle', auPli, true);
     dessiner();
     if (Date.now() - etat.chargeLe > RELIRE_APRES_MS) charger();
     else programmerLeSuivi();

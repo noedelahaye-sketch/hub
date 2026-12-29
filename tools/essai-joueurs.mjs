@@ -4,7 +4,9 @@ import {
   adresseInstagram, ageLe, cleDuNom, compteInstagram, derniersMatchs,
   comptesConnus, dansLaListe, depuisCombien, jamaisPartie, messageDuResultat,
   minutesDuJoueur, planDEnregistrement, semaineDesAffiches, statutAge, trierLesJoueurs,
+  MESSAGE_JOUEUR, clubDit, contactDuJoueur, ficheDuJoueur, jourDit, messagePour, modelePourJoueur,
 } from '../js/joueurs-regles.js';
+import { statutApresEnvoi } from '../js/envois.js';
 
 let cas = 0;
 const egal = (obtenu, attendu) => { assert.deepEqual(obtenu, attendu); cas += 1; };
@@ -134,5 +136,38 @@ const surListe = (temps) => {
 };
 egal([surListe([{ date: D1, minutes: 5 }]), surListe([{ date: D1, minutes: null }]), surListe([{ date: '2026-09-01', minutes: 90 }]), surListe([{ date: D1, minutes: 0 }])],
   [true, true, false, false]);
+
+// --- Écrire au joueur ----------------------------------------------------------
+for (const [nom, dit] of [['OGC Nice', 'Nice'], ['AS Monaco', 'Monaco'], ['Olympique de Marseille', "l'OM"], ['Stade Brestois', 'Brest'],
+  ['Le Havre AC', 'Le Havre'], ['Paris FC', 'le Paris FC'], ['LOSC Lille', 'Lille'], ['Angers SCO', 'Angers'], ['FC Fleury 91', 'Fleury'], ['Club Bruges', 'Club Bruges']]) {
+  egal(clubDit(nom), dit);
+}
+egal(jourDit('2027-01-02', '2026-12-29'), 'samedi');
+egal(jourDit('2027-01-02', '2027-01-01'), 'demain');
+egal(jourDit('2027-01-02', '2027-01-02'), "aujourd'hui");
+egal(jourDit('2027-01-09', '2027-01-02'), 'samedi 9 janvier');
+egal(jourDit('2027-01-08', '2027-01-02'), 'vendredi');
+egal(messagePour(MESSAGE_JOUEUR, { adversaire: 'OGC Nice', dateMatch: '2027-01-02', aujourdhui: '2026-12-29' }),
+  "Salut boss, ça va ?\n\nÇa t'intéresse d'avoir un photographe pour ton match contre Nice samedi ?");
+egal(messagePour('{adversaire} $& {adversaire}', { adversaire: 'A$&B', dateMatch: '2027-01-02' }), 'A$&B $& A$&B');
+egal(modelePourJoueur([{ corps: 'Bonjour [Club]' }, { corps: 'Yo {adversaire}' }]), 'Yo {adversaire}');
+egal(modelePourJoueur([{ corps: 'Bonjour' }]), MESSAGE_JOUEUR);
+
+const carnet = [
+  { id: 'c1', type: 'joueur', nom: 'Zed', instagram: '@faux.autre' },
+  { id: 'c2', type: 'joueur', nom: 'Surnom', instagram: '@Faux.zed / @faux.bis' },
+  { id: 'c3', type: 'agence', nom: 'Yan', instagram: null },
+  { id: 'c4', type: 'joueur', nom: 'Élo', instagram: null },
+];
+const trouver = (nom, plus = {}) => contactDuJoueur({ nom_cle: cleDuNom(nom), instagram: null, contact_id: null, ...plus }, carnet)?.id ?? null;
+egal(trouver('Zed', { contact_id: 'c4' }), 'c4', 'le lien passe devant');
+egal(trouver('Zed', { instagram: lien('zed') }), 'c2', 'puis le compte');
+egal(trouver('Zed', { instagram: lien('neuf') }), null, 'un homonyme n’est pas sa fiche');
+egal(trouver('Elo', { instagram: lien('elo') }), 'c4', 'puis le nom');
+egal(trouver('Yan'), null, 'une agence n’est pas un joueur');
+egal(ficheDuJoueur({ nom: 'Zed', instagram: lien('zed') }, 'FC Alpha'),
+  { nom: 'Zed', type: 'joueur', structure: 'FC Alpha', instagram: '@faux.zed', statut: 'pas_de_contact' });
+egal(['pas_de_contact', 'message_envoye', 'a_relancer', 'bon_contact'].map(statutApresEnvoi),
+  ['message_envoye', 'relance', 'relance', 'bon_contact']);
 
 console.log(`${cas} cas vérifiés.`);

@@ -231,3 +231,68 @@ export function dansLaListe(joueur, minutes, matchs) {
   const dates = new Set(matchs.map((m) => m.date));
   return minutes.detail.every((m) => m === null) && (joueur.temps ?? []).some((t) => dates.has(t.date));
 }
+
+// --- Écrire au joueur (étape 4) --------------------------------------------------
+
+// Le modèle vit dans `modeles_messages`, où Noé le corrige : c'est le premier qui
+// contient {adversaire}, quel que soit son titre. Celui-ci sert s'il n'y en a pas.
+export const MESSAGE_JOUEUR =
+  "Salut boss, ça va ?\n\nÇa t'intéresse d'avoir un photographe pour ton match contre {adversaire} {jour} ?";
+
+export const modelePourJoueur = (modeles = []) =>
+  modeles.find((modele) => modele.corps?.includes('{adversaire}'))?.corps ?? MESSAGE_JOUEUR;
+
+// Comme on le dit à un joueur : « contre Nice », pas « contre OGC Nice ».
+const CLUBS_DITS = {
+  'Olympique de Marseille': "l'OM", 'Olympique Lyonnais': "l'OL", 'Paris Saint-Germain': 'le PSG',
+  'Paris FC': 'le Paris FC', 'Stade Brestois': 'Brest', 'Stade Rennais': 'Rennes', 'Stade de Reims': 'Reims',
+  'Stade Lavallois': 'Laval', 'Red Star FC': 'le Red Star', 'Clermont Foot 63': 'Clermont',
+  'Grenoble Foot 38': 'Grenoble', 'FC Sochaux-Montbéliard': 'Sochaux', 'AS Nancy-Lorraine': 'Nancy',
+  'AC Milan': "l'AC Milan", 'Inter Milan': "l'Inter", 'AS Roma': 'la Roma', 'Real Madrid': 'le Real Madrid',
+  'Atlético de Madrid': "l'Atlético de Madrid", 'Lazio Rome': 'la Lazio', 'Juventus': 'la Juventus',
+  'Fiorentina': 'la Fiorentina', 'La Gantoise': 'La Gantoise',
+};
+export function clubDit(nom) {
+  if (CLUBS_DITS[nom]) return CLUBS_DITS[nom];
+  const court = nom
+    .replace(/^(?:AJ|AS|FC|RC|OGC|LOSC|ESTAC|EA|USL?|SC|SM|SSC|RSC|KRC|BSC)\s+/, '')
+    .replace(/\s+(?:AC|FC|SCO|HSC|FCO|CF|AF|VF|SC|\d+)$/, '');
+  return court || nom;
+}
+
+// « samedi » dans la semaine, la date en plus au-delà : dit huit jours avant,
+// « samedi » désignerait le mauvais.
+export function jourDit(dateMatch, aujourdhui = versDateISO()) {
+  if (dateMatch === aujourdhui) return "aujourd'hui";
+  if (dateMatch === versDateISO(ajouterJours(depuisDateISO(aujourdhui), 1))) return 'demain';
+  const proche = dateMatch > aujourdhui && dateMatch < versDateISO(ajouterJours(depuisDateISO(aujourdhui), 7));
+  return depuisDateISO(dateMatch).toLocaleDateString('fr-FR',
+    proche ? { weekday: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+export function messagePour(modele, { adversaire, dateMatch, aujourdhui }) {
+  // Par fonction : un « $ » dans un nom ne doit rien déclencher.
+  return modele
+    .replaceAll('{adversaire}', () => clubDit(adversaire))
+    .replaceAll('{jour}', () => jourDit(dateMatch, aujourdhui));
+}
+
+// La fiche du réseau d'un joueur : par son lien, puis par son compte, puis par
+// son nom. Un même nom avec un AUTRE compte est un homonyme, pas sa fiche.
+export function contactDuJoueur(joueur, contacts) {
+  const compte = compteInstagram(joueur.instagram)?.toLowerCase() ?? null;
+  const comptesDe = (contact) => (contact.instagram ?? '').split(/\s+\/\s+/)
+    .map((v) => compteInstagram(v)?.toLowerCase()).filter(Boolean);
+  const joueurs = contacts.filter((c) => c.type === 'joueur');
+  return (joueur.contact_id && contacts.find((c) => c.id === joueur.contact_id))
+    || (compte && joueurs.find((c) => comptesDe(c).includes(compte)))
+    || joueurs.find((c) => cleDuNom(c.nom) === joueur.nom_cle
+      && (!compte || !comptesDe(c).length || comptesDe(c).includes(compte)))
+    || null;
+}
+
+// La forme des fiches déjà dans le réseau : « @compte », et le club en structure.
+export function ficheDuJoueur(joueur, club) {
+  const compte = compteInstagram(joueur.instagram);
+  return { nom: joueur.nom, type: 'joueur', structure: club, instagram: compte ? `@${compte}` : null, statut: 'pas_de_contact' };
+}

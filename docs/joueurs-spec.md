@@ -1,6 +1,6 @@
 # Les joueurs de la semaine (site Yuno)
 
-Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0 à 3 faites** — voir « Où on en est », en fin de page.
+Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0 à 4 faites** — voir « Où on en est », en fin de page.
 
 ## Le besoin
 
@@ -153,4 +153,11 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 - **Pas de bouton si un des clubs n'est pas dans le vivier** : ses joueurs n'auraient nulle part où se ranger.
 - Un joueur sans ligne sur les cinq derniers matchs de son club quitte la liste, mais reste en base.
 
-**À savoir pour l'étape 4** : aucun bouton « Copier » ni « Message envoyé » pour l'instant.
+**Étape 4, faite.** Un bloc « À contacter », en tête des listes, réunit les joueurs cochés, chacun avec « Copier le message », « Ouvrir Instagram » et « Message envoyé ». Aucun message ne part du site.
+
+- **Le modèle vit dans `modeles_messages`** (« Joueur de la semaine »). Le site prend le premier modèle qui contient `{adversaire}`, quel que soit son titre : Noé peut le renommer et le corriger. S'il disparaît, le texte de départ prend le relais.
+- **`{adversaire}` se remplit comme on le dit** (« contre Nice », `clubDit`), `{jour}` donne « samedi », « demain » ou la date au-delà d'une semaine.
+- **La marque d'abord, le réseau ensuite** : la base ne pose `envoye_le` qu'une fois, un double clic ou un second onglet ne comptent donc qu'un message. Si la suite échoue, la marque est retirée.
+- **La fiche du réseau** se retrouve par son lien, puis par son compte, puis par son nom. Même nom mais autre compte : c'est un homonyme, une nouvelle fiche est créée.
+- **`statutApresEnvoi` vit dans `js/envois.js`**, partagé avec le réseau.
+- Un joueur coché dont l'âge devient mineur ou inconnu n'a plus aucun des trois gestes.

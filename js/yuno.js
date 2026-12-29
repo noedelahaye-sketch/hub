@@ -91,6 +91,7 @@ import pageTaches from './taches.js';
 import outilCarrousel, { nouveauCarrousel } from './carrousel.js';
 import outilPhototheque, { apercuParution, choisirUnePhoto, inspiration, compteATrier } from './phototheque.js';
 import outilJoueurs from './joueurs.js';
+import { statutApresEnvoi } from './envois.js';
 import { animerLaCoche } from './mouvements.js';
 import { bulle, suivreLesGestes, dernierGeste } from './bulle.js';
 import {
@@ -4166,17 +4167,6 @@ function statutLisible(cle) {
 // colonne `contacts.niveau` RESTE en base, avec ses valeurs — on ne détruit
 // pas des données pour retirer un écran.
 
-// Où va la relation après un envoi de plus. Une relation vivante ne redescend
-// jamais : écrire à quelqu'un qui a répondu ne le ramène pas à « relancé ».
-export function statutApresEnvoi(statut) {
-  if (!statut || statut === 'pas_de_contact') return 'message_envoye';
-  // Écrire à quelqu'un qu'on devait relancer, c'est l'avoir relancé.
-  if (statut === 'message_envoye' || statut === 'a_relancer' || statut === 'relance') {
-    return 'relance';
-  }
-  return statut;
-}
-
 // Le lundi, un message resté sans suite devient une relance due. Le site est
 // statique : la bascule se fait à l'ouverture de la Passerelle, sur les fiches
 // écrites AVANT la semaine en cours. Sans date d'envoi, on ne touche à rien —
@@ -7082,7 +7072,13 @@ export default {
 
       if (etat.vue === 'joueurs') {
         const hote = section.querySelector('[data-hote-joueurs]');
-        if (hote) outilJoueurs.monter(hote);
+        // Un message envoyé de là écrit dans le réseau : ce que le carnet
+        // garde en mémoire n'est plus frais.
+        if (hote) {
+          outilJoueurs.monter(hote, {
+            surEnvoi: () => ['contacts', 'envois'].forEach((cle) => fraiches.delete(cle)),
+          });
+        }
         return;
       }
 

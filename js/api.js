@@ -2265,6 +2265,21 @@ export async function choisirJoueur(joueurId, matchId) {
   );
 }
 
+// Poser l'envoi EST le verrou : `false` quand un autre écran l'a déjà posé, et
+// l'appelant ne compte alors pas ce message une seconde fois.
+export async function marquerEnvoye(id) {
+  const lignes = verifier(
+    await client.from('joueurs_choisis').update({ envoye_le: new Date().toISOString() })
+      .eq('id', id).is('envoye_le', null).select(),
+  );
+  return lignes[0] ?? false;
+}
+
+export async function retirerLaMarque(id) {
+  const { error } = await client.from('joueurs_choisis').update({ envoye_le: null }).eq('id', id);
+  if (error) throw error;
+}
+
 export async function retirerJoueurChoisi(id) {
   const { error } = await client.from('joueurs_choisis').delete().eq('id', id);
   if (error) throw error;
