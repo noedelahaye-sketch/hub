@@ -1,5 +1,11 @@
 # État des lieux — 20 septembre 2026, soir
 
+> **AU 29 DÉCEMBRE 2026 — les joueurs de la semaine (site Yuno).** Étapes 0 et 1
+> faites, étape 2 (le Worker) à faire. Tout est dans
+> [joueurs-spec.md](joueurs-spec.md), « Où on en est ». Les quatre tables sont en
+> base. L'écran a été vérifié sur un banc avec de faux accès, **pas encore dans le
+> hub connecté**.
+
 > **REPRISE IMMÉDIATE : « § 0 — Les visages, les missions, les pôles et les
 > projets » ci-dessous.** Ce relais prime sur tous les suivants.
 

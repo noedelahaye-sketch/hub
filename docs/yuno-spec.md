@@ -3877,3 +3877,10 @@ la photothèque classique »*.
 ouvre le choix des fichiers et les range dans CE match ; le panneau Importer
 reste le chemin vers un autre. S'il est réglé sur « Compressée », il le dit
 (« Ajouter en compressé »).
+
+### `#yuno/joueurs` — les joueurs de la semaine (29 décembre 2026)
+
+Les affiches du week-end, les joueurs des deux équipes, leurs minutes sur cinq
+matchs et leur Instagram ; Noé coche ceux qu'il contacte. **Le cahier des charges
+et l'avancement vivent dans [joueurs-spec.md](joueurs-spec.md)**, et la consigne
+donnée à Claude dans [consigne-routine-joueurs.md](consigne-routine-joueurs.md).

@@ -8410,3 +8410,178 @@ body[data-espace="yuno"] #vue .lr-tete .pht-post-nom { flex: 0 1 18rem; width: a
 
 /* « Ajouter des photos », à droite de la tête d'un album (22 décembre 2026). */
 .lr-tete .lr-ajouter { margin-left: auto; min-height: 40px; }
+
+/* ==========================================================================
+   LES JOUEURS DE LA SEMAINE — `#yuno/joueurs` (29 décembre 2026,
+   docs/joueurs-spec.md). Un tableau par équipe sur ordinateur ; des fiches sur
+   téléphone, les mêmes cellules rangées autrement.
+   ========================================================================== */
+.jds { display: grid; gap: var(--espace-24); min-width: 0; }
+.jds-porte {
+  display: grid;
+  gap: var(--espace-4);
+  margin-bottom: var(--espace-16);
+  padding: var(--espace-16);
+  color: var(--texte);
+  background: var(--fond-carte);
+  border-radius: var(--rayon-carte);
+}
+.jds-porte:hover { background: var(--fond-releve); }
+.jds-porte .discret { font-size: 0.8125rem; }
+.jds-bloc { display: grid; gap: var(--espace-12); min-width: 0; }
+.jds [data-jds-listes] { display: grid; gap: var(--espace-32); min-width: 0; }
+body[data-espace="yuno"] #vue .jds-titre {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.jds-titre .jds-discret { display: block; }
+.jds-discret { font-size: 0.8125rem; font-weight: 400; color: var(--texte-discret); }
+.jds-suivi { font-size: 0.75rem; font-weight: 400; color: var(--accent); }
+.jds-compte-choisis { margin: 0; }
+.jds-puces { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8); }
+.jds-puces .car-puce { min-height: 36px; }
+
+/* --- Les affiches --- */
+.jds ul.jds-affiches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--espace-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jds-affiche {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--espace-12);
+  min-height: 64px;
+  height: 100%;
+  margin: 0;
+  padding: var(--espace-8) var(--espace-12);
+  color: var(--texte);
+  background: var(--fond-carte);
+  border: 1px solid transparent;
+  border-radius: var(--rayon-carte);
+  cursor: pointer;
+}
+.jds-affiche:has(:checked) { border-color: var(--accent); }
+.jds-affiche-clubs { display: grid; gap: 2px; min-width: 0; font-size: 0.9375rem; line-height: 1.4; }
+.jds-affiche-clubs > span { display: flex; align-items: center; gap: var(--espace-8); min-width: 0; }
+.jds-affiche-quand {
+  display: grid;
+  max-width: 7.5rem;
+  text-align: right;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--texte-discret);
+}
+.jds input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* --- Les outils --- */
+.jds-outils { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-12) var(--espace-16); }
+.jds-outils .jds-cherche { flex: 1 1 14rem; max-width: 22rem; min-height: 44px; margin: 0; }
+
+/* --- Une équipe --- */
+.jds-equipe { min-width: 0; }
+body[data-espace="yuno"] #vue .jds-equipe h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-8);
+  margin: var(--espace-8) 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.jds-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.4; }
+.jds-table :is(th, td) { padding: var(--espace-8); text-align: left; vertical-align: top; }
+.jds-table thead th { font-size: 0.75rem; font-weight: 500; color: var(--texte-discret); vertical-align: bottom; }
+.jds-table tbody tr { border-top: 1px solid var(--bordure); }
+.jds-table tbody tr.jds-choisi { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.jds-table .jds-case { width: 44px; padding: 0; }
+.jds-case label { display: grid; place-items: center; width: 44px; min-height: 44px; margin: 0; cursor: pointer; }
+.jds-nom { font-weight: 600; }
+.jds-nom > span { display: block; }
+.jds-table :is(.jds-total, .jds-minute) { text-align: right; font-variant-numeric: tabular-nums; }
+.jds-table thead .jds-minute { width: 5.25rem; }
+.jds-table thead .jds-minute span {
+  display: block;
+  max-width: 5.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.jds-table tbody .jds-total { font-weight: 700; }
+.jds-table tbody .jds-dernier { font-weight: 600; }
+.jds-table tbody .jds-zero { color: var(--texte-discret); }
+.jds-note { font-weight: 400; font-size: 0.8125rem; color: var(--texte-discret); }
+.jds-note summary { display: inline-block; padding: 2px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.jds-note p { max-width: 44ch; margin: var(--espace-4) 0; overflow-wrap: anywhere; }
+.jds-insta { overflow-wrap: anywhere; }
+.jds-compte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-4) var(--espace-8); }
+.jds-compte a { color: var(--accent); }
+.jds-compte .car-puce.car-puce-mini { margin-left: 0; }
+.jds-insta .lien-discret { font-size: 0.75rem; }
+.jds-corriger {
+  min-height: 0;
+  padding: 2px 0;
+  font-size: 0.75rem;
+  color: var(--texte-discret);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.jds-corriger:hover { color: var(--texte); }
+.jds-collage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-8); margin: 0; }
+.jds-collage input { flex: 1 1 9rem; min-width: 0; min-height: 40px; margin: 0; }
+
+/* --- Des fiches sous 60 rem : en dessous, neuf colonnes se marchent dessus. --- */
+@media (max-width: 59.99rem) {
+  .jds-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .jds-table, .jds-table tbody { display: block; }
+  .jds-table tbody { display: grid; gap: var(--espace-8); }
+  .jds-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    padding: var(--espace-4) var(--espace-12) var(--espace-12) 0;
+    background: var(--fond-carte);
+    border: 1px solid transparent;
+    border-radius: var(--rayon-carte);
+  }
+  .jds-table tbody tr.jds-choisi { background: var(--fond-carte); border-color: var(--accent); }
+  .jds-table tbody :is(th, td) { padding: 0; }
+  .jds-table .jds-case { grid-column: 1 / span 3; grid-row: 1 / span 2; width: auto; }
+  .jds-table .jds-nom { grid-column: 4 / span 9; grid-row: 1; padding-top: 10px; }
+  .jds-table .jds-dernier { grid-column: 13 / span 4; grid-row: 1; }
+  .jds-table .jds-total { grid-column: 17 / span 4; grid-row: 1; }
+  .jds-table .jds-insta { grid-column: 4 / -1; grid-row: 2; padding: var(--espace-4) 0 var(--espace-8); }
+  .jds-table tbody .jds-minute:not(.jds-dernier) { grid-row: 3; grid-column: span 4; text-align: left; }
+  .jds-table tbody .jds-minute:not(.jds-dernier):nth-child(6) { grid-column: 4 / span 4; }
+  .jds-table tbody :is(.jds-total, .jds-minute)::before {
+    content: attr(data-titre);
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--texte-discret);
+  }
+  .jds-table tbody :is(.jds-total, .jds-dernier) { padding-top: 8px; font-size: 1.0625rem; }
+  .jds-insta :is(.car-puce, .lien-discret, .jds-corriger) { min-height: 40px; }
+  .jds-note summary { padding: 8px 0; }
+  .jds-puces .car-puce { min-height: 44px; }
+}

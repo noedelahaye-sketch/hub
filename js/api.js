@@ -2168,6 +2168,60 @@ export async function supprimerModele(id) {
   if (error) throw error;
 }
 
+// --- Les joueurs de la semaine (Yuno) ----------------------------------------
+// Voir docs/joueurs-spec.md. Les minutes voyagent avec leur joueur : l'écran ne
+// montre jamais les unes sans l'autre.
+
+export async function joueursDesClubs(pisteIds) {
+  if (!pisteIds.length) return [];
+  return verifier(
+    await client
+      .from('joueurs')
+      .select('*, temps:temps_de_jeu(date, adversaire, competition, minutes, controle)')
+      .in('piste_id', pisteIds)
+      .order('nom'),
+  );
+}
+
+export async function modifierJoueur(id, champs) {
+  return verifier(
+    await client.from('joueurs').update(champs).eq('id', id).select().single(),
+  );
+}
+
+export async function recherchesDesMatchs(matchIds) {
+  if (!matchIds.length) return [];
+  return verifier(
+    await client
+      .from('recherches_joueurs')
+      .select('*')
+      .in('match_id', matchIds)
+      .order('lancee_le', { ascending: false }),
+  );
+}
+
+export async function joueursChoisis(matchIds) {
+  if (!matchIds.length) return [];
+  return verifier(
+    await client.from('joueurs_choisis').select('*').in('match_id', matchIds),
+  );
+}
+
+export async function choisirJoueur(joueurId, matchId) {
+  return verifier(
+    await client
+      .from('joueurs_choisis')
+      .insert({ joueur_id: joueurId, match_id: matchId })
+      .select()
+      .single(),
+  );
+}
+
+export async function retirerJoueurChoisi(id) {
+  const { error } = await client.from('joueurs_choisis').delete().eq('id', id);
+  if (error) throw error;
+}
+
 // --- Commandes (Yuno) --------------------------------------------------------
 
 export async function commandesToutes() {

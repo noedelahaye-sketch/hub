@@ -90,6 +90,7 @@ import pageProjet from './projet.js';
 import pageTaches from './taches.js';
 import outilCarrousel, { nouveauCarrousel } from './carrousel.js';
 import outilPhototheque, { apercuParution, choisirUnePhoto, inspiration, compteATrier } from './phototheque.js';
+import outilJoueurs from './joueurs.js';
 import { animerLaCoche } from './mouvements.js';
 import { bulle, suivreLesGestes, dernierGeste } from './bulle.js';
 import {
@@ -175,6 +176,9 @@ const VUES = [
   'phototheque',
   // L'IDENTITÉ DE YUNO (20 novembre 2026) : les quatre piliers, sortis de Créer.
   'identite',
+  // LES JOUEURS DE LA SEMAINE (29 décembre 2026, docs/joueurs-spec.md) : monté
+  // dans un hôte, comme le carrousel (js/joueurs.js).
+  'joueurs',
 ];
 
 // Les trois vues que le site ne dessine pas lui-même, et l'espace sous lequel
@@ -209,6 +213,7 @@ const ONGLET_DE_LA_VUE = {
   // entrée de navigation — elle garde l'onglet Réseau allumé, c'est de là
   // qu'on y vient.
   messages: 'reseau',
+  joueurs: 'reseau',
   carnet: 'reseau',
   // MISSIONS depuis le 21 août 2026 au soir (demande de Noé) : le travail
   // concret — préparer un événement, livrer une commande. L'onglet ouvre le
@@ -305,6 +310,7 @@ export const RUBRIQUES_YUNO = [
     nom: 'Réseau',
     pages: [
       { nom: 'La Passerelle', adresse: '#yuno/reseau' },
+      { nom: 'Les joueurs de la semaine', adresse: '#yuno/joueurs' },
       { nom: 'Le vivier', adresse: '#yuno/vivier' },
       { nom: 'Le réseau', adresse: '#yuno/carnet' },
       { nom: 'Les modèles de messages', adresse: '#yuno/messages' },
@@ -436,6 +442,7 @@ function enTete(vue, etat = null) {
     missions: 'Missions', commandes: 'Missions', preparations: 'Préparations',
     modeles: 'Modèle', cap: 'Mon cap', objectif: 'Objectif',
     projet: 'Projet', taches: 'Mes tâches', carrousel: 'Carrousel', phototheque: 'Photothèque', identite: 'Identité',
+    joueurs: 'Joueurs de la semaine',
   };
   // LA BARRE NOMME L'ÉTAGE DU CAP (15 septembre 2026 au soir) : depuis que le
   // menu offre « Mes objectifs » et « Mes projets », une barre qui dirait
@@ -642,6 +649,13 @@ function vuePhototheque(etat) {
   return `
     ${enTete(etat.vue, etat)}
     <div data-hote-phototheque></div>
+    ${pied()}`;
+}
+
+function vueJoueurs(etat) {
+  return `
+    ${enTete(etat.vue, etat)}
+    <div class="jds" data-hote-joueurs></div>
     ${pied()}`;
 }
 
@@ -6062,6 +6076,14 @@ function vuePasserelle(etat) {
   return `
     ${enTete('reseau', etat)}
 
+    <!-- LES JOUEURS EN TÊTE (29 décembre 2026) : c'est le geste du lundi. Une
+         porte et non le tableau : quarante-cinq lignes par affiche auraient
+         poussé la Passerelle hors de l'écran. -->
+    <a class="jds-porte" href="#yuno/joueurs">
+      <span class="grande-porte-titre">Joueurs de la semaine</span>
+      <span class="discret">Les affiches du week-end, les minutes de chacun et leur Instagram</span>
+    </a>
+
     <section class="bloc">
       <!-- Plus de titre « La Passerelle » (demande de Noé, 21 août au soir) :
            le bandeau ouvre la page. La loupe vit désormais dans la barre
@@ -6687,6 +6709,8 @@ const BESOINS = {
   cap: [],
   // La photothèque lit ses propres tables (js/phototheque.js) : rien à Yuno.
   phototheque: [],
+  // Les joueurs aussi (js/joueurs.js).
+  joueurs: [],
   // Le carrousel non plus — l'entrée manquait, et chaque visite levait une
   // erreur en console (`charger(undefined)`), sans rien casser à l'écran.
   carrousel: [],
@@ -7002,6 +7026,7 @@ export default {
       else if (VUES_DU_CAP.includes(etat.vue)) section.innerHTML = vueDuCap(etat);
       else if (etat.vue === 'carrousel') section.innerHTML = vueCarrousel(etat);
       else if (etat.vue === 'phototheque') section.innerHTML = vuePhototheque(etat);
+      else if (etat.vue === 'joueurs') section.innerHTML = vueJoueurs(etat);
       else if (etat.vue === 'identite') section.innerHTML = vueIdentite(etat);
       else section.innerHTML = vueAccueil(etat);
 
@@ -7052,6 +7077,12 @@ export default {
       if (etat.vue === 'phototheque') {
         const hote = section.querySelector('[data-hote-phototheque]');
         if (hote) outilPhototheque.monter(hote, { id: etat.feuilleOuverte });
+        return;
+      }
+
+      if (etat.vue === 'joueurs') {
+        const hote = section.querySelector('[data-hote-joueurs]');
+        if (hote) outilJoueurs.monter(hote);
         return;
       }
 
