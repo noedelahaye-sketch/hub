@@ -1,6 +1,6 @@
 # Les joueurs de la semaine (site Yuno)
 
-Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0 et 1 faites** — voir « Où on en est », en fin de page.
+Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0, 1 et 2 faites** — voir « Où on en est », en fin de page.
 
 ## Le besoin
 
@@ -124,7 +124,7 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 
 ## Où on en est (29 décembre 2026)
 
-**Étape 0, validée.** La routine « Joueurs de la semaine » existe sur claude.ai, sans dépôt ni connecteur, avec l'environnement « Joueurs » (accès réseau complet) et Sonnet 5.6. La version 1 de la consigne donnait des minutes différentes d'une source à l'autre. Avec la version 2, deux essais sur Monaco-Nice ont rendu exactement les mêmes minutes pour 45 joueurs, à une minute au plus des repères, et les mêmes 22 comptes confirmés. **La version 3, en place dans la routine, n'a pas encore tourné** : la première vraie recherche servira de contrôle.
+**Étape 0, validée.** La routine « Joueurs de la semaine » existe sur claude.ai, sans dépôt ni connecteur, avec l'environnement « Joueurs » (accès réseau complet) et Sonnet 5.6. La version 1 de la consigne donnait des minutes différentes d'une source à l'autre. Avec la version 2, deux essais sur Monaco-Nice ont rendu exactement les mêmes minutes pour 45 joueurs, à une minute au plus des repères, et les mêmes 22 comptes confirmés. La version 4, en place dans la routine, a tourné une fois, sur Brest-Marseille.
 
 **Étape 1, faite.** Migration `20261229100000_joueurs_de_la_semaine.sql`, page `#yuno/joueurs` (`js/joueurs.js`), règles éprouvées hors écran (`js/joueurs-regles.js`, `node tools/essai-joueurs.mjs`).
 
@@ -135,4 +135,12 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 - `instagram_source = 'main'` marque ce que Noé a posé ou confirmé lui-même. L'enregistrement de l'étape 3 devra le respecter.
 - Aucun bouton « Chercher les joueurs », « Copier » ou « Message envoyé » : ils arrivent aux étapes 3 et 4.
 
-**À savoir pour l'étape 2** : le déclencheur API et son jeton n'existent pas encore ; ils se créent sur la page de la routine. Celle-ci est en pause, avec une date factice au 31 décembre 2027 que l'API exigeait : la retirer en posant le déclencheur.
+**Étape 2, faite.** Le Worker `joueurs-yuno` (`cloudflare/joueurs/`, adresses et secrets dans son README) et sa réserve KV, sur le compte Cloudflare des photos. Les contrôles vivent dans `src/controles.js`, éprouvés hors ligne par `node tools/essai-worker-joueurs.mjs`. Une vraie recherche Brest-Marseille a déposé 43 joueurs, relus avec la session de Noé.
+
+- **La réserve KV n'est pas un verrou** : une écriture peut mettre une minute à se voir partout. Deux clics à la même seconde ne sont arrêtés que par l'index unique de `recherches_joueurs` : l'étape 3 crée la ligne AVANT d'appeler le Worker.
+- **Une routine en pause refuse `/fire`** (400) : elle doit rester active, sans horaire.
+- **Un carton rouge affiche « minutes à vérifier »** : le résultat ne dit pas s'il y a eu une exclusion, le Worker ne croit donc pas un total trop bas.
+- **Un compte retiré l'est aussi des phrases** (`remarque`, `problemes`), où Claude pourrait le citer.
+- **Un dépôt refusé pour son secret (401) ne laisse aucune trace dans la réserve** : la recherche reste « en cours » jusqu'aux 30 minutes. C'est arrivé au premier essai, une faute de frappe dans l'adresse du secret réseau (la lettre l pour le chiffre 1). Le lien vers la session dit alors ce qui s'est passé.
+
+**À savoir pour l'étape 3** : le résultat de Brest-Marseille n'est PAS dans Supabase. Il s'efface de la réserve sept jours après son dépôt. Ce qui est `confirme` ou `instagram_source = 'main'` ne s'écrase jamais.

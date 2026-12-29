@@ -1,0 +1,10 @@
+{
+  "name": "joueurs-yuno",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "essai": "node ../../tools/essai-worker-joueurs.mjs",
+    "dev": "../photos/node_modules/.bin/wrangler dev --port 8798 --persist-to .local-data",
+    "deploy": "../photos/node_modules/.bin/wrangler deploy --env-file ../photos/.env"
+  }
+}

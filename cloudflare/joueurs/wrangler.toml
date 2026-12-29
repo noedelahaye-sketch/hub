@@ -1,0 +1,19 @@
+# Joueurs de la semaine — le passage entre le hub et la routine Claude
+# (voir src/worker.js et README.md). Même compte Cloudflare que les photos.
+
+name = "joueurs-yuno"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[[kv_namespaces]]
+binding = "JOUEURS"
+id = "ca8183f219354c9aaf6606289435599c"
+
+[vars]
+# L'adresse n'ouvre rien sans son jeton, qui est un secret du Worker.
+ROUTINE_URL = "https://api.anthropic.com/v1/claude_code/routines/trig_011XMniYaPcdDCCD38CNPtW7/fire"
+ORIGINES = "https://noedelahaye-sketch.github.io, http://localhost:4173"
+SUPABASE_URL = "https://dpkyealzuabwchccdqcv.supabase.co"
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwa3llYWx6dWFid2NoY2NkcWN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5NjUwNzcsImV4cCI6MjEwMTU0MTA3N30.dJxWsuKZlvyc8uoCLhJVm80TfUg_BLX7IEdwe6VxMf4"

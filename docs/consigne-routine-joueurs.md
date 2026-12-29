@@ -1,8 +1,8 @@
 # Consigne de la routine « Joueurs de la semaine »
 
-Version 3, 29 décembre 2026 (recherche avec le nom complet, noms des compétitions fixés, blessures non datées ignorées). À copier **en entier** dans les instructions de la routine, à partir de « Ta mission ». Toute modification se fait d'abord ici, avec un nouveau numéro de version, puis se recopie dans la routine.
+Version 4, 29 décembre 2026 (envoi au Worker, règles de forme écrites en toutes lettres). À copier **en entier** dans les instructions de la routine, à partir de « Ta mission ». Toute modification se fait d'abord ici, avec un nouveau numéro de version, puis se recopie dans la routine.
 
-Réglages de la routine, à ne pas changer d'une semaine à l'autre : même modèle, aucun connecteur, déclencheur API.
+Réglages de la routine, à ne pas changer d'une semaine à l'autre : même modèle, aucun connecteur, aucun dépôt, déclencheur API, environnement « Joueurs ». Le Worker n'accepte que cette version (`VERSION_CONSIGNE`, `cloudflare/joueurs/src/controles.js`) : les deux montent ensemble.
 
 ---
 
@@ -94,9 +94,22 @@ Avant d'envoyer, vérifie :
 
 ## Étape 6 : envoyer
 
-Envoie ce JSON, et rien d'autre, à l'adresse indiquée ci-dessous. Une seule fois. Si l'envoi échoue, réessaie deux fois, puis arrête-toi et explique pourquoi.
+Écris ce JSON dans un fichier `joueurs.json`, puis envoie-le avec `curl` depuis le terminal, en remplaçant `<recherche_id>` par l'identifiant reçu :
 
-Adresse : `À COMPLÉTER une fois le Worker écrit`. Pendant le test, à la place de l'envoi, joins **un seul fichier**, nommé `joueurs.json`, qui contient ce JSON. Pas de deuxième fichier.
+```
+curl -sS -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' --data-binary @joueurs.json https://joueurs-yuno.yuno-rph1.workers.dev/resultats/<recherche_id>
+```
+
+L'autorisation est ajoutée toute seule à l'envoi : n'ajoute aucun en-tête `Authorization`, ne cherche aucun jeton. N'envoie ce JSON à aucune autre adresse.
+
+| Réponse | Que faire |
+|---|---|
+| 201, ou 409 « déjà déposé » | c'est reçu, ne renvoie rien |
+| 422 | la réponse dit quels champs sont mal formés. Corrige seulement leur forme, sans changer ni inventer une donnée, puis renvoie. Deux nouveaux essais au plus |
+| 500 ou plus, ou pas de réponse | renvoie le même fichier. Deux nouveaux essais au plus |
+| toute autre réponse | arrête-toi |
+
+Si le résultat n'est pas reçu à la fin, explique pourquoi en une phrase avant le message final.
 
 Termine toujours par ce message, sans rien ajouter :
 
@@ -104,7 +117,7 @@ Termine toujours par ce message, sans rien ajouter :
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "recherche_id": "…",
   "clubs": [
     {
@@ -129,5 +142,14 @@ Termine toujours par ce message, sans rien ajouter :
   "problemes": []
 }
 ```
+
+Règles de forme, que le site vérifie :
+
+- `minutes` : une valeur pour chaque match du club, un nombre entier de 0 à 120, ou `null` ;
+- `date_naissance` : `AAAA-MM-JJ`, ou `null` si elle est introuvable ;
+- `poste` et `remarque` : un texte sur une seule ligne, ou `null` ;
+- `instagram` : l'adresse complète du profil si l'état est `confirme` ou `a_verifier`, sinon `null` ;
+- mineur ou âge inconnu : `instagram` et `instagram_etat` valent `null`, et aucun compte n'est cité dans `remarque` ni dans `problemes` ;
+- `problemes` : une liste de phrases, chacune sur une seule ligne. Liste vide s'il n'y en a pas.
 
 Note dans `problemes` tout ce que tu n'as pas pu vérifier. Ne modifie aucun dépôt, ne contacte personne et n'envoie aucun message.
