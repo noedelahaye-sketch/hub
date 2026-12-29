@@ -3584,7 +3584,7 @@ et ce paragraphe ne fait que dire à quoi sert chaque table.
 | `modeles_messages` | la bibliothèque de messages à personnaliser |
 | `modeles_preparation` · `modeles_preparation_items` | les modèles de préparation (« Match »…) et leurs items par phase |
 | `preparations` · `preparations_items` | une feuille par sortie — items copiés du modèle, bilan en deux questions dessus |
-| `joueurs` · `temps_de_jeu` | les joueurs d'un club et leurs minutes match par match (29 décembre 2026). Une minute inconnue vaut NULL, jamais 0. `instagram_source = 'main'` : posé par Noé, jamais écrasé |
+| `joueurs` · `temps_de_jeu` | les joueurs d'un club et leurs minutes match par match (29 décembre 2026). Une minute inconnue vaut NULL, jamais 0. `instagram_source = 'main'` : posé par Noé, jamais écrasé. `masque` : retiré de sa liste |
 | `joueurs_choisis` · `recherches_joueurs` | qui il va contacter, pour quelle affiche ; et les recherches lancées, une seule en cours par match |
 
 *Les tables de la photothèque et des carrousels ne sont pas reprises ici : elles

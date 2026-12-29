@@ -166,7 +166,7 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 - **La case dit « message envoyé »**, et rien d'autre. Elle crée la fiche du réseau, écrit le journal et date la relation, comme avant. La décocher défait les trois (`retirerEnvoi`, js/api.js).
 - **Un bouton « Message » par équipe** : le texte ne change que d'adversaire et de jour, il est donc le même pour tous ses joueurs. On le copie une fois, puis on ouvre les comptes un à un.
 - **Le récap ouvre la page et sert de filtre** : le total, puis chaque équipe avec son nombre de messages partis, pour les matchs choisis.
-- **Masquer un joueur** : la petite croix en tête de ligne, la case étant au bout, sous le pouce ; « 1 masqué », sous l'équipe, le remet. **Sur cet appareil seulement** (`yuno-joueurs-masques`) : la base n'a pas de colonne pour ça.
+- **Masquer un joueur** : la petite croix en tête de ligne, la case étant au bout, sous le pouce ; « 1 masqué », sous l'équipe, le remet. C'est `joueurs.masque`, en base, donc sur tous les appareils ; une recherche n'y touche pas.
 - **Toucher le nom ouvre son Instagram** (même jour, demande de Noé). Le compte ne s'écrit plus dans la liste ; sans compte, le nom ouvre le détail.
 - **Une mini tuile par joueur**, ses minutes en gros sur la hauteur des deux lignes. Un compte absent ou à vérifier ne se dit que dans le détail.
 - **La flèche ouvre le détail** : le compte et son crayon, qui le corrige ou l'ajoute, les cinq matchs avec leur adversaire, la remarque, et la confirmation d'un « compte à vérifier ».

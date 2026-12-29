@@ -2210,6 +2210,11 @@ export async function modifierJoueur(id, champs) {
   );
 }
 
+export async function masquerLesJoueurs(ids) {
+  const { error } = await client.from('joueurs').update({ masque: true }).in('id', ids);
+  if (error) throw error;
+}
+
 export async function recherchesDesMatchs(matchIds) {
   if (!matchIds.length) return [];
   return verifier(

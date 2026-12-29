@@ -26,8 +26,8 @@ Ce relais ne les recopie pas.
 d'abord : voir la fin de [joueurs-spec.md](joueurs-spec.md). Le bloc « À contacter »
 cité plus bas n'existe plus, on écrit depuis la liste. Vérifié à 375 et 1 280 px sur
 les vraies données, écritures simulées ; **pas sur un vrai iPhone**. Les messages de
-Monaco-Nice sont partis : le point 1 du § 0.6 est clos. **Ouvert** : les joueurs
-masqués ne le sont que sur l'appareil, les partager demande une colonne en base.
+Monaco-Nice sont partis : le point 1 du § 0.6 est clos. Les joueurs masqués
+vivent en base (`joueurs.masque`, 30 décembre).
 
 ### § 0.1 — Ce qui a été construit
 

@@ -77,23 +77,37 @@ function garderLaReprise() {
   } catch { /* Sans stockage, on repart de la première étape. */ }
 }
 
-// LES JOUEURS MASQUÉS, SUR CET APPAREIL SEULEMENT : la base n'a pas de colonne
-// pour ça.
+// LES JOUEURS MASQUÉS VIVENT EN BASE (`joueurs.masque`), donc sur tous les
+// appareils. Ils ont vécu une journée sur l'appareil seul : ce qu'il en garde
+// monte en base à la première ouverture, puis s'efface d'ici.
 const CLE_MASQUES = 'yuno-joueurs-masques';
-function lireLesMasques() {
-  try { return new Set(JSON.parse(localStorage.getItem(CLE_MASQUES)) ?? []); } catch { return new Set(); }
-}
-function masquer(id, cache) {
-  if (cache) etat.masques.add(id);
-  else etat.masques.delete(id);
+async function monterLesMasquesDeLAppareil(joueurs) {
+  let ids = [];
+  try { ids = JSON.parse(localStorage.getItem(CLE_MASQUES)) ?? []; } catch { /* rien à reprendre */ }
+  if (!ids.length) return;
+  for (const joueur of joueurs) if (ids.includes(joueur.id)) joueur.masque = true;
   try {
-    localStorage.setItem(CLE_MASQUES, JSON.stringify([...etat.masques]));
-  } catch { messageCourt("Cet appareil n'a pas pu le garder pour la prochaine fois."); }
-  dessinerLesListes();
+    await api.masquerLesJoueurs(ids);
+    localStorage.removeItem(CLE_MASQUES);
+  } catch (erreur) {
+    // Rien n'est perdu : ce sera repris à la prochaine ouverture.
+    console.error('Reprise des joueurs masqués impossible', erreur);
+  }
+}
+
+// L'un après l'autre : « Annuler » touché aussitôt ne doit pas doubler le masque.
+let ecritureDesMasques = Promise.resolve();
+function masquer(id, masque) {
+  const joueur = etat.joueurs.find((j) => j.id === id);
+  if (!joueur) return;
+  modifierAussitot(joueur, { masque }, () => {
+    const ecriture = ecritureDesMasques.then(() => api.modifierJoueur(id, { masque }));
+    ecritureDesMasques = ecriture.catch(() => {});
+    return ecriture.then(() => null);
+  }, retours);
 }
 
 const etat = {
-  masques: lireLesMasques(),
   etape: 'matchs',
   details: new Set(), // ce qui est déplié : un joueur, une note, des masqués
   charge: false,
@@ -163,6 +177,7 @@ async function charger() {
         api.recherchesEnCours(),
       ]);
       const recherches = [...desAffiches, ...enAttente.filter((r) => !desAffiches.some((d) => d.id === r.id))];
+      await monterLesMasquesDeLAppareil(joueurs);
       Object.assign(etat, {
         affiches, joueurs, recherches, choix, contacts, modeles,
         pistes: new Map(pistes.map((piste) => [piste.nom, piste.id])),
@@ -551,8 +566,8 @@ function tableauEquipe(club, affiche) {
   const actifs = joueurs
     .map((joueur) => ({ joueur, minutes: minutesDuJoueur(joueur, matchs) }))
     .filter(({ joueur, minutes }) => dansLaListe(joueur, minutes, matchs));
-  const lignes = trierLesJoueurs(actifs.filter(({ joueur }) => !etat.masques.has(joueur.id)), etat.tri);
-  const masques = trierLesJoueurs(actifs.filter(({ joueur }) => etat.masques.has(joueur.id)), 'nom');
+  const lignes = trierLesJoueurs(actifs.filter(({ joueur }) => !joueur.masque), etat.tri);
+  const masques = trierLesJoueurs(actifs.filter(({ joueur }) => joueur.masque), 'nom');
   const cleMasques = `masques:${club.pisteId}`;
 
   return `
