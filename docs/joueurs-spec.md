@@ -132,8 +132,7 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 - **Deux colonnes de plus que prévu** : `joueurs.remarque`, que le tableau montre, et `temps_de_jeu.controle`, sans quoi « minutes à vérifier » n'aurait nulle part où vivre.
 - **La base refuse deux recherches en cours pour un même match** (index unique) : c'est elle qui protège du double clic, pas l'écran.
 - **L'âge se recalcule à l'écran**, au jour du match, depuis la date de naissance.
-- `instagram_source = 'main'` marque ce que Noé a posé ou confirmé lui-même. L'enregistrement de l'étape 3 devra le respecter.
-- Aucun bouton « Chercher les joueurs », « Copier » ou « Message envoyé » : ils arrivent aux étapes 3 et 4.
+- `instagram_source = 'main'` marque ce que Noé a posé ou confirmé lui-même. Une recherche ne l'écrase jamais.
 
 **Étape 2, faite.** Le Worker `joueurs-yuno` (`cloudflare/joueurs/`, adresses et secrets dans son README) et sa réserve KV, sur le compte Cloudflare des photos. Les contrôles vivent dans `src/controles.js`, éprouvés hors ligne par `node tools/essai-worker-joueurs.mjs`. Une vraie recherche Brest-Marseille a déposé 43 joueurs, relus avec la session de Noé.
 

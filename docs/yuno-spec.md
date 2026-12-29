@@ -3891,6 +3891,10 @@ reste le chemin vers un autre. S'il est réglé sur « Compressée », il le dit
 ### `#yuno/joueurs` — les joueurs de la semaine (29 décembre 2026)
 
 Les affiches du week-end, les joueurs des deux équipes, leurs minutes sur cinq
-matchs et leur Instagram ; Noé coche ceux qu'il contacte. **Le cahier des charges
+matchs et leur Instagram ; Noé coche ceux qu'il contacte. Un bouton par affiche
+lance la recherche de Claude, et le site enregistre le résultat seul. Le bloc « À
+contacter » prépare chaque message et note l'envoi dans le réseau, par la même
+règle que le carnet (`statutApresEnvoi`, `js/envois.js`). **Aucun message ne part du
+site.** **Le cahier des charges
 et l'avancement vivent dans [joueurs-spec.md](joueurs-spec.md)**, et la consigne
 donnée à Claude dans [consigne-routine-joueurs.md](consigne-routine-joueurs.md).
