@@ -426,7 +426,7 @@ dans le hub. Quatre rubriques :
 | **Le journal** (`#yuno/journal`) | Le calendrier · Les préparations · Les modèles de préparation |
 | **Créer** (`#yuno/creer`) | La banque d'idées · Le calendrier éditorial |
 | **Missions** (`#yuno/missions`) | Les commandes |
-| **Réseau** *(un titre seul)* | La Passerelle · Le vivier · Le réseau · Les modèles de messages |
+| **Réseau** *(un titre seul)* | La Passerelle · Les joueurs de la semaine *(29 décembre 2026)* · Le vivier · Le réseau · Les modèles de messages |
 
 - **LES CINQ ONGLETS NE BOUGENT PAS** : ce sont les cinq gestes quotidiens de
   l'atelier. Le menu ne les remplace pas, il donne le rang du dessous — c'est la
@@ -2662,6 +2662,9 @@ La refonte, précisée par Noé le soir même :
   trois liens ne serait plus un bandeau.
 - **« Propositions de la semaine » et la tuile du club proposé font la même
   largeur** (moitié-moitié) : deux tuiles de même rang, la géométrie le dit.
+- **La porte des joueurs de la semaine ouvre la page** depuis le 29 décembre 2026,
+  au-dessus du bandeau : c'est le geste du lundi (voir `#yuno/joueurs`, en fin de
+  fichier).
 - **Deux tuiles de fin de page, CRM et Le vivier, côte à côte** — le motif qui
   remplace la sous-navigation en pastilles, essayée et retirée le même jour.
   Sous elles, un lien discret « Modèles de messages ».
@@ -3345,7 +3348,9 @@ et hub).
 Préparer une sortie — match, concert, commande — avec des modèles. Une
 **feuille de préparation** porte trois phases de cases à cocher (**Avant** ·
 **Pendant**, la liste des plans photo · **Après**), puis un **bilan** en deux
-questions : « Ce qui a marché » et « À refaire autrement ».
+questions : « Ce qui a marché » et « À refaire autrement ». Depuis le 10 octobre
+2026, elle porte aussi **l'objectif du jour** (`preparations.objectif_jour`,
+facultatif), écrit en tête, après le rappel du dernier bilan.
 
 - **Elle naît de la sortie** : la fenêtre de détail d'un événement ou d'une
   commande, au calendrier Yuno, porte « Préparer » — ou « Ouvrir la
@@ -3579,6 +3584,11 @@ et ce paragraphe ne fait que dire à quoi sert chaque table.
 | `modeles_messages` | la bibliothèque de messages à personnaliser |
 | `modeles_preparation` · `modeles_preparation_items` | les modèles de préparation (« Match »…) et leurs items par phase |
 | `preparations` · `preparations_items` | une feuille par sortie — items copiés du modèle, bilan en deux questions dessus |
+| `joueurs` · `temps_de_jeu` | les joueurs d'un club et leurs minutes match par match (29 décembre 2026). Une minute inconnue vaut NULL, jamais 0. `instagram_source = 'main'` : posé par Noé, jamais écrasé |
+| `joueurs_choisis` · `recherches_joueurs` | qui il va contacter, pour quelle affiche ; et les recherches lancées, une seule en cours par match |
+
+*Les tables de la photothèque et des carrousels ne sont pas reprises ici : elles
+sont décrites avec leurs écrans, plus haut.*
 
 Trois choix de schéma portent l'intention, et ne se défont pas sans la défaire :
 

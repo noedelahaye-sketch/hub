@@ -1,15 +1,175 @@
-# État des lieux — 20 septembre 2026, soir
+# État des lieux — 29 décembre 2026
 
-> **AU 29 DÉCEMBRE 2026 — les joueurs de la semaine (site Yuno).** Étapes 0 et 1
-> faites, étape 2 (le Worker) à faire. Tout est dans
-> [joueurs-spec.md](joueurs-spec.md), « Où on en est ». Les quatre tables sont en
-> base. L'écran a été vérifié sur un banc avec de faux accès, **pas encore dans le
-> hub connecté**.
+> **REPRISE IMMÉDIATE : « § 0 — Les joueurs de la semaine » ci-dessous**, et
+> d'abord son § 0.6 : **deux points se périment samedi 2 janvier 2027.** Ce relais
+> prime sur tous les suivants.
+>
+> **TROIS MOIS SANS RELAIS, ET IL FAUT LE SAVOIR.** Entre le 20 septembre et le
+> 29 décembre, une quarantaine de commits sont partis sans que ce document bouge
+> (la photothèque, le carrousel, l'atelier). Le § 0.7 dit où lire chacun. *Tout ce
+> qui suit le § 0 décrit donc le hub d'avant octobre.*
 
-> **REPRISE IMMÉDIATE : « § 0 — Les visages, les missions, les pôles et les
-> projets » ci-dessous.** Ce relais prime sur tous les suivants.
+## § 0 — Relais du 29 décembre (Yuno : les joueurs de la semaine, étapes 0 et 1)
 
-## § 0 — Relais du 20 septembre (le site du club : visages, missions, pôles, projets)
+**L'étape 1 est commitée, poussée et EN LIGNE** : un seul commit, `0360f20`.
+*Vérifié : les fichiers servis par GitHub Pages sont identiques au dépôt.* Ce
+relais et les retouches de `yuno-spec.md` sont partis juste après, dans un commit
+de documentation à part.
+
+**LE BESOIN** : chaque lundi, Noé choisit ses affiches du week-end, voit les
+joueurs des deux équipes avec leurs minutes et leur Instagram, et choisit qui
+contacter. **[joueurs-spec.md](joueurs-spec.md) fait autorité** sur le quoi,
+[consigne-routine-joueurs.md](consigne-routine-joueurs.md) sur ce que Claude
+reçoit. Ce relais ne les recopie pas.
+
+### § 0.1 — Ce qui a été construit
+
+| | | Où |
+|---|---|---|
+| **Étape 0** | une routine Claude qui cherche les joueurs, éprouvée par quatre essais | [sur claude.ai](https://claude.ai/code/routines/trig_011XMniYaPcdDCCD38CNPtW7) |
+| **Étape 1** | quatre tables : `joueurs`, `temps_de_jeu`, `joueurs_choisis`, `recherches_joueurs` | migration `20261229100000`, appliquée ET versionnée |
+| | la page `#yuno/joueurs` | `js/joueurs.js` |
+| | les règles, sans réseau ni DOM | `js/joueurs-regles.js`, `node tools/essai-joueurs.mjs` (27 cas) |
+| | les 45 joueurs de Monaco-Nice, 225 minutes | en base seulement, jamais dans le dépôt |
+
+**Ce qui n'existe PAS encore** : le Worker (étape 2), le bouton « Chercher les
+joueurs » (étape 3), « Copier le message » et « Message envoyé » (étape 4).
+L'écran n'en montre aucun : un bouton qui ne fait rien est un bouton qui ment.
+
+### § 0.2 — LES DÉCISIONS, ET CELLES QUI ONT FAIT UN ALLER-RETOUR
+
+1. **UN INSTAGRAM EST `confirme` PLUS LARGEMENT QU'AU DÉPART.** La version 1
+   exigeait que la bio cite le club actuel ou la sélection. Noé, devant 7 à 9
+   confirmés pour 26 à 27 à vérifier : *« c'est pas possible »*. **La cause était la
+   règle, pas la recherche** : le moteur montre rarement la bio. Un ancien club en
+   bio, ou une publication qui cite le club actuel, suffit maintenant si le nom
+   correspond. *Ne pas resserrer « par prudence » : on retomberait à 7.* Une page de
+   fans, elle, n'est jamais `confirme`.
+2. **ESPN FAIT FOI POUR LES MINUTES.** Les deux premiers essais divergeaient d'une
+   minute sur six joueurs (Brighton-Monaco : 64e ou 65e selon la source). Le
+   contrôle à 990 minutes ne peut pas le voir, le total reste juste. Une seule
+   source de référence a rendu les essais identiques.
+3. **LES NOMS VIENNENT DE TRANSFERMARKT**, sinon le même joueur arrive sous deux
+   noms et la base crée un doublon.
+4. **UN SEUL FICHIER, UNE SEULE PHRASE DE FIN** (Noé : *« ce n'est pas du tout la
+   même forme de réponse »*). Le site ne lira que le JSON, mais deux formes pour une
+   même demande empêchaient de comparer.
+5. **LA ROUTINE N'A NI CONNECTEUR NI DÉPÔT.** Sans connecteur, c'est la demande de
+   Noé et la règle de la spec : Claude n'accède pas à Supabase. *J'avais d'abord dit
+   qu'un dépôt GitHub vide était obligatoire : c'est faux, l'API l'accepte sans.* Ne
+   pas lui donner `hub` : elle y lirait `CLAUDE.md` et les repères du test.
+6. **AUCUN NOM DE MINEUR, AUCUNE DATE DE NAISSANCE, AUCUN COMPTE DANS LE DÉPÔT**, il
+   est public. La spec nommait un joueur mineur, l'exemple de la consigne portait la
+   vraie date d'un joueur : les deux sont partis avant le commit. *Ne pas remettre
+   le nom dans les repères de l'étape 0 pour « compléter ».*
+
+**Pris sans le lui demander, dit, pas confirmé :**
+
+- **une page à part et non un bloc dans la Passerelle**, comme le disait la spec :
+  quarante-cinq lignes par affiche l'auraient poussée hors de l'écran. La Passerelle
+  en porte la porte, en tête ;
+- **deux colonnes en plus** : `joueurs.remarque` et `temps_de_jeu.controle` ;
+- **Sonnet 5.6** pour la routine, le même à chaque essai ;
+- les remarques en base ont perdu leur « 27 ans au 2027-01-02 » : l'écran calcule
+  l'âge au jour du match, un âge écrit vieillit.
+
+### § 0.3 — Ce qui a été VÉRIFIÉ, et comment
+
+- **Les minutes** : avec la version 2, deux essais identiques sur 45 joueurs et 10
+  matchs, à une minute au plus des repères de la spec, et les mêmes 22 comptes
+  confirmés. Comparaison par script, joueur par joueur.
+- **La base** : relue après l'enregistrement et comparée au fichier de l'essai 3 par
+  empreinte. Totaux de 990 par équipe et par match, 991 pour Marseille-Nice
+  (changement à 90+2). Aucun mineur n'a de lien.
+- **La sécurité** : les quatre tables répondent 401 sans connexion ; RLS et quatre
+  politiques chacune.
+- **L'écran** : sur un banc avec un FAUX accès aux données, à 375, 980 et 1 280 px.
+  Aucun débordement, un double clic n'enregistre qu'un choix, une panne d'écriture
+  s'annule et se dit, un lien qui n'est pas un profil Instagram est refusé, un texte
+  piégé dans une remarque reste du texte.
+
+**CE QUI NE L'A PAS ÉTÉ** :
+
+- **l'écran dans le hub connecté**, donc l'enregistrement d'un choix ou d'un
+  Instagram en vraie base. Le navigateur intégré n'a pas de session, et Claude ne
+  saisit pas le mot de passe de Noé ;
+- **la version 3 de la consigne**, en place dans la routine mais jamais lancée ;
+- **les profils Instagram eux-mêmes** : les preuves viennent des extraits du moteur
+  de recherche.
+
+### § 0.4 — La routine : ce qu'il faut savoir pour s'en servir
+
+- **La lancer** : l'outil `RemoteTrigger`, action `run`, avec un corps
+  `{"text": "…"}` portant cinq lignes — `recherche_id`, `club_domicile`,
+  `club_exterieur`, `date_match`, `comptes_connus`. Elle est en pause et se lance
+  quand même. Compter 5 à 13 minutes.
+- **Récupérer le résultat demande Noé** : `get_run_log` coupe chaque message vers
+  mille caractères et ne rend pas les fichiers. Il télécharge `joueurs.json` depuis
+  la session. C'est le trou que l'étape 2 comble.
+- **La modifier** : `update` REMPLACE toute la configuration ; envoyer l'environnement
+  seul est refusé, le prompt entier doit repartir. **Le fichier d'abord, la routine
+  ensuite**, puis comparer les deux par script : c'est ce qui a été fait à chaque
+  version.
+- **claude.ai ne se pilote pas** depuis le navigateur intégré (lecture seule) : un
+  environnement, un déclencheur API ou un jeton se créent par Noé.
+- Son environnement « Joueurs » a le **réseau complet**. Avec « Default », la plupart
+  des sites de football sont bloqués. FBref et WorldFootball refusent de toute façon
+  (403), Foot Mercato ralentit au-delà de quelques pages (429).
+
+### § 0.5 — Ce qui est TRANCHÉ et sort des questions ouvertes
+
+- ~~**« Les tables sont en base, l'écran reste à mettre en ligne »**~~ : c'est en
+  ligne. La note de tête écrite dans la journée est remplacée par ce relais.
+- ~~**La fiabilité des minutes trouvées par Claude**~~, la condition posée par la spec
+  avant de coder : tenue par la version 2.
+- **Aucune question ouverte des sessions précédentes n'a été tranchée** : celle-ci
+  n'a touché ni au hub ni au site du club.
+
+### § 0.6 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
+
+1. **SAMEDI 2 JANVIER — BREST-MARSEILLE.** Noé a été consulté sur le lancement de la
+   recherche, **il n'a pas répondu** : ne pas la lancer sans son accord. Ce serait le
+   premier passage de la version 3. Le résultat s'enregistre à la main, comme
+   Monaco-Nice.
+2. **SAMEDI 2 JANVIER — MONACO-NICE.** Les 45 joueurs sont là, mais les messages
+   passent par Instagram à la main : l'étape 4 n'existe pas. *Au moment d'écrire ce
+   relais, aucun joueur n'est choisi en base.* **Demander à Noé si une case cochée
+   tient après rechargement** : c'est la vérification qui manque.
+3. **DES DONNÉES PERSONNELLES DANS SES TÉLÉCHARGEMENTS** : `joueurs.json`,
+   `joueursessai3.json`, `joueurs_monaco_nice.json`, `joueurs_monaco_nice.md` et
+   `joueurs_monaco_nice_2027-01-02.json`. Tout ce qui sert est en base ; il a été
+   prévenu qu'il pouvait les supprimer. **À lui de le faire.**
+4. **L'ÉTAPE 2, LE WORKER** (`cloudflare/joueurs/`). Avant d'écrire :
+   - Noé pose le déclencheur API sur la page de la routine et range le jeton dans les
+     secrets du Worker. *Ne jamais lui demander de le coller dans la conversation* ;
+   - retirer la date factice du 31 décembre 2027, que l'API exigeait à la création ;
+   - l'adresse d'envoi manque dans la consigne (« À COMPLÉTER ») : la remplir est une
+     **version 4**, et le Worker refuse toute autre version que celle qu'il attend ;
+   - relire la documentation de `/fire`, la fonction est en aperçu.
+5. **L'ÉTAPE 3 NE DOIT RIEN ÉCRASER** : `instagram_source = 'main'` et tout compte
+   `confirme` sont intouchables par une recherche.
+6. **LES POINTS OUVERTS DU CLUB** restent ceux du § 1.5 et du § 2.12. *Vérifié dans
+   le code le 29 décembre : `fiches_reunion_points.statut` ne se change toujours nulle
+   part*, la carte de l'accueil du club montre donc les trois premiers points.
+
+### § 0.7 — Le trou du 20 septembre au 22 décembre
+
+**Reconstitué depuis `git log`, pas vécu par cette session** : les raisons sont dans
+les cahiers des charges et les messages de commit, qui font foi.
+
+| Quand | Quoi | Où le lire |
+|---|---|---|
+| 22–23 sept. | la page Club devient un tableau de bord ; une entreprise s'ajoute depuis un chantier | `fch-spec.md`, sections datées |
+| 2 oct. | un point d'ordre du jour s'ouvre en détail (`fiches_reunion_points.details`) | `fch-spec.md` § 5 |
+| 10 oct. | une préparation de Yuno porte l'objectif du jour | `yuno-spec.md`, « les Préparations » |
+| 19–20 nov. | l'identité du kit Yuno, le carrousel d'après-match, la photothèque | `yuno-spec.md` § 3, `#yuno/carrousel`, `#yuno/phototheque` |
+| 20–21 nov. | l'atelier, `creer.html` : une **quatrième** application | `yuno-spec.md`, « L'atelier » |
+| 25–26 nov. | la photothèque d'ordinateur, l'accessibilité, l'original gardé 14 jours | `yuno-spec.md`, fin de fichier |
+| 3–22 déc. | la fiche d'un match mène à ses photos ; carrousel automatique ; les Posts | `yuno-spec.md`, fin de fichier |
+
+---
+
+## § 1 — Relais du 20 septembre (le site du club : visages, missions, pôles, projets)
 
 **TOUT EST COMMITÉ ET POUSSÉ sur `main`** — un seul commit, `4f41788`, « Le site
 du club : ses visages, ses missions, ses pôles et ses projets ».
@@ -31,7 +191,7 @@ dit maintenant « 44 fiches, 23 groupes et 135 missions vérifiés ».
 et porte une section neuve datée du 20 septembre. Ce relais ne la recopie pas :
 il dit ce qui a été DÉCIDÉ, ce qui a été VÉRIFIÉ, et ce qui reste ouvert.
 
-### § 0.1 — Les huit demandes, dans l'ordre où elles sont venues
+### § 1.1 — Les huit demandes, dans l'ordre où elles sont venues
 
 | | Ce que Noé a demandé | Ce que ça a donné |
 |---|---|---|
@@ -45,7 +205,7 @@ il dit ce qui a été DÉCIDÉ, ce qui a été VÉRIFIÉ, et ce qui reste ouvert
 | 8 | « un récap des responsabilités et missions… si l'un change ça change sur l'autre page » | une liste plate, deux lectures, un contrôle qui les tient |
 | 9 | « les pages des projets des commissions comme celles de mes projets » | deux tables à part, la page qui s'ouvre à la demande |
 
-### § 0.2 — LES DÉCISIONS DE NOÉ, ET CELLES QUI ONT FAIT UN ALLER-RETOUR
+### § 1.2 — LES DÉCISIONS DE NOÉ, ET CELLES QUI ONT FAIT UN ALLER-RETOUR
 
 **À lire avant de « corriger » quoi que ce soit sur ce site.** Chacune de ces
 règles a l'air discutable prise seule ; elles ont toutes une raison écrite.
@@ -75,12 +235,12 @@ règles a l'air discutable prise seule ; elles ont toutes une raison écrite.
 6. **LES DEUX IDENTITÉS TRANCHÉES.** « Christophe à mettre dans les U13 » — les
    deux portraits sont bien lui, un par organigramme. Et le vrai **Lorenzo** est
    l'homme blond du dossier des commissions : *son portrait par défaut montre
-   encore le visage de Loïc* (voir § 0.5).
+   encore le visage de Loïc* (voir § 1.5).
 7. **« MES » ET NON « SES »** dans le menu du site : ici on est DEDANS, le club a
    ses objectifs à lui. La règle du hub — la première personne s'arrête aux
    espaces — vaut pour le menu du hub, qui les regarde de l'extérieur.
 
-### § 0.3 — Ce qui a été VÉRIFIÉ, et comment
+### § 1.3 — Ce qui a été VÉRIFIÉ, et comment
 
 - **Les 48 cadres de portrait, un par un** : marge gauche et droite du disque à
   un pixel près (7/7 aux commissions, 9/8 au sportif), sommet du crâne dans le
@@ -105,7 +265,7 @@ règles a l'air discutable prise seule ; elles ont toutes une raison écrite.
   coquille ne signale que son faux positif préexistant sur un SVG data URI —
   *vérifié en remisant les changements : il était déjà là.*
 
-### § 0.4 — Trois défauts trouvés à l'écran, dont deux muets
+### § 1.4 — Trois défauts trouvés à l'écran, dont deux muets
 
 Ils méritent d'être lus : les deux derniers ne levaient aucune erreur.
 
@@ -129,7 +289,7 @@ toute liste en grille de 21 rem (les phrases se coupaient en plein mot), et une
 piste de grille implicite qui vaut `auto` (187 px de défilement horizontal sur
 téléphone). Les conventions les décrivent tous les deux.*
 
-### § 0.5 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
+### § 1.5 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
 
 1. **LE PORTRAIT DE LORENZO MONTRE LE VISAGE DE LOÏC** dans l'onglet « Bureau et
    référents » et sur sa fiche. Ce n'est pas une régression de la session :
@@ -149,7 +309,7 @@ téléphone). Les conventions les décrivent tous les deux.*
    Si l'usage le redemande, il faudra une troisième table — pas un changement de
    `taches.projet_id`, qui ramènerait les projets du club dans le cap de Noé.
 5. **LES TROIS ÉCRANS QUI GLISSENT TOURNENT ENCORE SUR LEUR COPIE** (voir
-   § 2.15, point 4) : « Ma semaine », la page d'un projet et celle d'un objectif.
+   § 3.15, point 4) : « Ma semaine », la page d'un projet et celle d'un objectif.
    `brancherPriseEnMain` existe depuis le 16 septembre et la page d'un projet du
    club s'en sert ; les trois anciennes non.
 6. **Onze règles de `css/fch.css` demandent une graisse 800 qui n'existe pas** et
@@ -163,17 +323,17 @@ téléphone). Les conventions les décrivent tous les deux.*
 8. **Les points ouverts du FCH n'ont pas bougé** : voir `docs/fch-spec.md` § 7 —
    les 13 logos manquants sur 20, la modification et la suppression d'un
    partenaire.
-9. **Les écarts de données du § 2 n'ont pas bougé** : le goûter de Noël (18 ou
+9. **Les écarts de données du § 3 n'ont pas bougé** : le goûter de Noël (18 ou
    19 décembre), et « Tournoi » contre « Concours » de pétanque.
-10. **DEUX RENVOIS INTERNES POINTENT DANS LE VIDE** — « § 4.6 » et « § 4.7 »,
-    cités dans les § 2 et § 5. *Ils étaient DÉJÀ cassés avant cette session
+10. **DEUX RENVOIS INTERNES POINTENT DANS LE VIDE** — « § 5.6 » et « § 5.7 »,
+    cités dans les § 3 et § 6. *Ils étaient DÉJÀ cassés avant cette session
     (« § 3.6 » et « § 3.7 » hier) : chaque relais décale les sections d'un rang,
     et un renvoi écrit en toutes lettres vieillit à chaque fois.* Je ne les ai
     pas « corrigés » au jugé — pointer vers la mauvaise section serait pire que
     de ne pointer nulle part. **Le jour où quelqu'un les relit, c'est leur TEXTE
     qui dira ce qu'ils visaient.**
 
-### § 0.6 — Ce qui est TRANCHÉ et sort des questions ouvertes
+### § 1.6 — Ce qui est TRANCHÉ et sort des questions ouvertes
 
 - ~~**Deux portraits différents portent le nom « Christophe Lucchetta »**~~ —
   ouvert depuis le 16 septembre, **tranché par Noé** : ce sont deux photos de
@@ -181,7 +341,7 @@ téléphone). Les conventions les décrivent tous les deux.*
   personne n'avait qu'un portrait. Le point 6 des questions ouvertes de
   `docs/fch-spec.md` est à jour.
 - ~~**Le statut d'un point d'ordre du jour ne se change plus**~~ — la régression
-  signalée au relais précédent (§ 1.10, point 1) **n'a pas été reprise cette
+  signalée au relais précédent (§ 2.10, point 1) **n'a pas été reprise cette
   session** et reste ouverte. *Elle sort de « par où reprendre » parce qu'elle y
   était déjà ; elle n'en est pas réglée pour autant.*
 - ~~**Les pages des commissions n'existent pas**~~ — elles existent : ce sont les
@@ -190,7 +350,7 @@ téléphone). Les conventions les décrivent tous les deux.*
 
 ---
 
-## § 1 — Relais des 19–20 septembre (les réunions du club, et son projet)
+## § 2 — Relais des 19–20 septembre (les réunions du club, et son projet)
 
 **TOUT EST COMMITÉ ET POUSSÉ sur `main`** — trois commits, dans cet ordre :
 
@@ -218,17 +378,17 @@ pas : il dit ce qui a été DÉCIDÉ, ce qui a été VÉRIFIÉ, et ce qui reste 
 
 | | Ce qui a été fait | Où |
 |---|---|---|
-| 1 | le bandeau de l'APRÈS se tait quand le compte-rendu est écrit | § 1.1 |
-| 2 | le bandeau de l'AVANT naît — la porte de la préparation | § 1.2 |
-| 3 | le « + » sur les deux étagères de la bibliothèque | § 1.3 |
-| 4 | le « + » passe devant le contenu, partout | § 1.4 |
-| 5 | la carte du site du club se tait aussi | § 1.5 |
-| 6 | la chaîne des réunions : `cr_suivi` pose la suivante | § 1.6 |
-| 7 | le suivi des actions : d'où elle vient, si elle est faite | § 1.7 |
-| 8–12 | la fiche de réunion, refondue en cinq passes | § 1.8 |
-| 13–16 | le projet du club : ses axes, ses pôles, leurs visages | § 1.9 |
+| 1 | le bandeau de l'APRÈS se tait quand le compte-rendu est écrit | § 2.1 |
+| 2 | le bandeau de l'AVANT naît — la porte de la préparation | § 2.2 |
+| 3 | le « + » sur les deux étagères de la bibliothèque | § 2.3 |
+| 4 | le « + » passe devant le contenu, partout | § 2.4 |
+| 5 | la carte du site du club se tait aussi | § 2.5 |
+| 6 | la chaîne des réunions : `cr_suivi` pose la suivante | § 2.6 |
+| 7 | le suivi des actions : d'où elle vient, si elle est faite | § 2.7 |
+| 8–12 | la fiche de réunion, refondue en cinq passes | § 2.8 |
+| 13–16 | le projet du club : ses axes, ses pôles, leurs visages | § 2.9 |
 
-### § 1.1 — Le message qui ne partait pas (le défaut fondateur)
+### § 2.1 — Le message qui ne partait pas (le défaut fondateur)
 
 Noé : *« j'ai rempli le compte-rendu de réunion depuis le message qui m'était
 proposé dans le hub, mais le message n'est pas parti une fois le compte-rendu
@@ -254,7 +414,7 @@ que Noé avait fini par faire : sa « Réunion Lina » portait `cr_date` ET
   pour faire taire un message qui ne partait pas, le message se tait maintenant
   tout seul.
 
-### § 1.2 — Le bandeau de l'AVANT
+### § 2.2 — Le bandeau de l'AVANT
 
 Noé : *« pour la préparation des évènements (réunion FCH, match Yuno),
 j'aimerais aussi un message sur le hub qui m'emmène vers la fiche de
@@ -279,7 +439,7 @@ le TRAVAIL, le message est le CHEMIN vers une fiche qui vit dans un site.
 - **UN SEUL BANDEAU À LA FOIS** (`messageDuJour`) : **ce qui arrive passe devant
   ce qui est passé.**
 
-### § 1.3 — Le « + » sur les deux étagères
+### § 2.3 — Le « + » sur les deux étagères
 
 Noé : *« rajoute le même plus […] pour rajouter un livre ou un film/série (en
 fonction de la page dans laquelle je suis) uniquement. »*
@@ -290,9 +450,9 @@ rayon, que `appliquerLaVue` masque pour les autres vues.
 
 > **LE BOUTON DE PIED « Ajouter un livre » EST RESTÉ**, et fait donc doublon.
 > *Décision prise sans la lui demander : il a dit « rajoute », pas
-> « remplace ».* Voir § 1.10.
+> « remplace ».* Voir § 2.10.
 
-### § 1.4 — Le « + » ne recevait plus le clic (défaut trouvé en mesurant)
+### § 2.4 — Le « + » ne recevait plus le clic (défaut trouvé en mesurant)
 
 Noé : *« sur toutes les pages il doit passer au-dessus de tout. »*
 
@@ -311,14 +471,14 @@ plafonne à 10), derrière la navigation (dock 18, barre 20) et les voiles (40).
 *Mesuré à 375 comme à 788 px : le rond finit 16 à 18 px AU-DESSUS du dock, les
 deux ne se rencontrent jamais.*
 
-### § 1.5 — La carte du site du club se tait, elle aussi
+### § 2.5 — La carte du site du club se tait, elle aussi
 
-Même règle que le § 1.1, et **désormais la même colonne** : `cr_date`. *Deux
+Même règle que le § 2.1, et **désormais la même colonne** : `cr_date`. *Deux
 écrans qui poseraient la même question et cesseraient de la poser à des moments
 différents, ce sont deux écrans dont un ment.* La réunion sort de « en cours » ;
 la cascade retombe sur la suivante — **l'accueil du club n'est jamais muet**.
 
-### § 1.6 — La chaîne des réunions (migration `suite_de_id`)
+### § 2.6 — La chaîne des réunions (migration `suite_de_id`)
 
 Noé : *« lorsque je mets une date de prochaine réunion, il faut que ça crée
 l'évènement à cette date avec le même nom que la dernière réunion + le numéro
@@ -340,7 +500,7 @@ nom, la LONGUEUR porte le rang.
   compte-rendu. *Elle reste en base. Les fiches vides que mes tests ont créées,
   elles, ont été supprimées.*
 
-### § 1.7 — Le suivi des actions
+### § 2.7 — Le suivi des actions
 
 Noé : *« je dois savoir de quelle réunion elles proviennent et pouvoir noter si
 elle a été faite. »*
@@ -351,12 +511,12 @@ l'étiquette de statut — mais **une étiquette ne se présente pas comme un ge
 et Noé ne l'avait pas trouvée. Le rond d'une tâche l'a remplacée ; l'étiquette
 garde son cycle à trois crans, seul chemin vers « en cours ».
 
-### § 1.8 — La fiche de réunion, refondue en cinq passes
+### § 2.8 — La fiche de réunion, refondue en cinq passes
 
 Tout le détail est dans `fch-spec.md`. Ce qui compte pour la suite :
 
 1. **« Ce qui vient d'avant » est UNE grande tuile, avec UN SEUL pli** — voir
-   § 1.10, c'est un aller-retour.
+   § 2.10, c'est un aller-retour.
 2. **Le contrat et l'ordre du jour côte à côte, en tuiles** : ils étaient **les
    deux seuls blocs de la fiche à ne pas l'être**.
 3. **Les lignes du suivi resserrées**, et le nom de la tâche redevenu dominant.
@@ -364,7 +524,7 @@ Tout le détail est dans `fch-spec.md`. Ce qui compte pour la suite :
 5. **La tuile d'un point refaite**, et on la modifie en la touchant : **la tuile
    VOLANTE de la création se rouvre, remplie**.
 
-### § 1.9 — Le projet du club : ses axes, ses pôles, leurs visages
+### § 2.9 — Le projet du club : ses axes, ses pôles, leurs visages
 
 **LES PÔLES ET LES COMMISSIONS SONT LA MÊME CHOSE** — décision de Noé, prise sur
 question posée : *« il faut fusionner les 2, certaines n'ont pas de responsable
@@ -386,7 +546,7 @@ domaines — les neuf pôles plus la **Buvette**, commission sans pôle.
 - **Les tuiles montrent les visages de l'équipe**, responsable en tête et plus
   gros, et la page se range en **quatre blocs, un par axe**.
 
-### § 1.10 — ⚠️ LES ALLERS-RETOURS DE NOÉ (à ne pas « corriger »)
+### § 2.10 — ⚠️ LES ALLERS-RETOURS DE NOÉ (à ne pas « corriger »)
 
 **Six décisions ont été prises, puis reprises par lui.** Chacune ressemble à une
 erreur quand on arrive après.
@@ -413,7 +573,7 @@ erreur quand on arrive après.
 3. **Le bouton de pied de la bibliothèque est resté** malgré le doublon avec le
    « + ».
 
-### § 1.11 — Ce qui est TRANCHÉ et sort des questions ouvertes
+### § 2.11 — Ce qui est TRANCHÉ et sort des questions ouvertes
 
 - **Les pôles et les commissions ne sont plus deux choses.** La note de
   `projet-fch.js` qui affirmait le contraire est corrigée à la source.
@@ -425,14 +585,14 @@ erreur quand on arrive après.
   « + » flottant. *Pour une icône dont le sujet EST la copie, en faire une
   seconde aurait été presque drôle.*
 
-### § 1.12 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
+### § 2.12 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
 
 1. **UNE DONNÉE DE NOÉ A DISPARU PENDANT LA SESSION, ET CE N'EST PAS MOI.** Son
    point d'ordre du jour d'essai (« vkejfnv », sortie « eongg », 14 min) était en
    base à 22 h 38, il n'y est plus. *Mes tests n'ont touché que ses minutes
    (14 → 20 → 14).* **À lui confirmer** — s'il ne l'a pas retiré, il faut
    chercher.
-2. **LE STATUT D'UN POINT NE SE CHANGE PLUS** (§ 1.10, point 1). C'est la seule
+2. **LE STATUT D'UN POINT NE SE CHANGE PLUS** (§ 2.10, point 1). C'est la seule
    régression fonctionnelle assumée de la session, et elle est silencieuse :
    la carte de l'accueil du club se figera sur les trois premiers points.
 3. **LA CROIX D'UN POINT N'APPARAÎT QU'AU SURVOL** — comportement général du hub
@@ -443,17 +603,17 @@ erreur quand on arrive après.
 4. **L'ORDRE DES PÔLES DE L'AXE « IMAGE »** s'affiche Communication · Partenaires
    · Identité, là où l'arborescence de Noé dit Communication · Identité ·
    Partenaires. Il vient de l'ordre de `POLES_FCH`. *Signalé, non changé.*
-5. **Les écarts de données du § 2 n'ont pas bougé** : le goûter de Noël (18 ou
+5. **Les écarts de données du § 3 n'ont pas bougé** : le goûter de Noël (18 ou
    19 décembre), et « Tournoi » contre « Concours » de pétanque.
-6. **LES TROIS ÉCRANS QUI GLISSENT TOURNENT ENCORE SUR LEUR COPIE** (§ 2.15,
+6. **LES TROIS ÉCRANS QUI GLISSENT TOURNENT ENCORE SUR LEUR COPIE** (§ 3.15,
    point 4) : « Ma semaine », la page d'un projet et celle d'un objectif.
-7. **Les points ouverts du FCH n'ont pas bougé** : voir § 5.6 — les 13 logos
+7. **Les points ouverts du FCH n'ont pas bougé** : voir § 6.6 — les 13 logos
    manquants sur 20, la modification et la suppression d'un partenaire, les
    portraits homonymes.
 
 ---
 
-## § 2 — Relais du 17 septembre (le site du FC Hermitage, de bout en bout)
+## § 3 — Relais du 17 septembre (le site du FC Hermitage, de bout en bout)
 
 **COMMITÉ ET POUSSÉ sur `main`** (`9eb8f39`, « Le site du club : l'accueil se
 classe, le cap et les évènements arrivent »), donc **en ligne** : GitHub Pages
@@ -468,20 +628,20 @@ de Noé :
 
 | | Ce qui a été fait | Où |
 |---|---|---|
-| 1 | l'accueil devient un CLASSEMENT — 2 018 px → 927 | § 2.1 à 0.6 |
-| 2 | la forme, et les quatre pages empruntées au hub | § 2.7 |
-| 3 | le calendrier d'un évènement | § 2.8 |
-| 4 | la page Communication devient un hall | § 2.9 |
-| 5 | « Préparer sa com » mène à la fiche | § 2.10 |
-| 6 | les tuiles du site flottent | § 2.11 |
-| 7 | la phrase de la Présidence | § 2.12 |
+| 1 | l'accueil devient un CLASSEMENT — 2 018 px → 927 | § 3.1 à 0.6 |
+| 2 | la forme, et les quatre pages empruntées au hub | § 3.7 |
+| 3 | le calendrier d'un évènement | § 3.8 |
+| 4 | la page Communication devient un hall | § 3.9 |
+| 5 | « Préparer sa com » mène à la fiche | § 3.10 |
+| 6 | les tuiles du site flottent | § 3.11 |
+| 7 | la phrase de la Présidence | § 3.12 |
 
 **Le détail vit dans `docs/fch-spec.md`**, qui fait autorité sur ce site et a été
 tenu à jour à CHAQUE étape — l'accueil, les écrans du cap, la fiche d'un
 évènement, le hall de la Communication, les tuiles. Ce relais ne le recopie pas :
 il dit ce qui a été DÉCIDÉ, ce qui a été VÉRIFIÉ, et ce qui reste ouvert.
 
-### § 2.1 — La demande, et le défaut mesuré
+### § 3.1 — La demande, et le défaut mesuré
 
 Noé : *« pour l'accueil du FCH, il faut réorganiser les infos qui doivent y être
 et la forme. Pour cela il faut s'appuyer sur ce qu'on a fait sur le hub et
@@ -498,10 +658,10 @@ virement, et **54 parutions toutes en « à préparer », zéro en « à program
 classement. *Mesuré après : **927 px** sur ordinateur, 1 566 sur téléphone, et
 **aucune requête de plus** — tout était déjà chargé.*
 
-### § 2.2 — Les trois décisions du PREMIER TOUR (elles ne se re-devinent pas)
+### § 3.2 — Les trois décisions du PREMIER TOUR (elles ne se re-devinent pas)
 
 > *Les décisions des six tours suivants vivent dans leur section ; **celles qui
-> ont fait un ALLER-RETOUR sont récapitulées au § 2.13**, parce que ce sont
+> ont fait un ALLER-RETOUR sont récapitulées au § 3.13**, parce que ce sont
 > exactement celles qu'une session future « corrigerait » en croyant bien faire.*
 
 1. **L'ORDRE DE LA CASCADE : le moment d'abord** — réunion, temps fort, parution
@@ -512,7 +672,7 @@ classement. *Mesuré après : **927 px** sur ordinateur, 1 566 sur téléphone, 
 3. **Les quatre portes de la réserve** : engagements · com' (frise) · réunions ·
    évènements.
 
-### § 2.3 — Ce qui a été décidé SANS lui demander (à lui dire)
+### § 3.3 — Ce qui a été décidé SANS lui demander (à lui dire)
 
 - **LES VICTOIRES ONT QUITTÉ L'ACCUEIL.** Elles étaient du bilan sur l'atelier, et
   `#fch` comme « Le chemin » les portent déjà. C'est la division que la spec pose
@@ -525,7 +685,7 @@ classement. *Mesuré après : **927 px** sur ordinateur, 1 566 sur téléphone, 
   chantier partenaires qui arrive » voulait dire autre chose pour lui, c'est ce
   rang-là qu'il faut rouvrir.*
 
-### § 2.4 — Ce qui a été mis en commun plutôt que recopié
+### § 3.4 — Ce qui a été mis en commun plutôt que recopié
 
 - **`friseDeLaSemaine` a déménagé dans `js/gabarits.js`** ; `js/yuno.js`
   l'importe de là. Elle se peint à `--accent` sans rien savoir de son site — doré
@@ -541,7 +701,7 @@ classement. *Mesuré après : **927 px** sur ordinateur, 1 566 sur téléphone, 
   vérifiées hors écran.*
 - **Les portes réutilisent `porte()` des halls du site.** Aucun dessin nouveau.
 
-### § 2.5 — Ce qui a été vérifié, et comment (toute la session)
+### § 3.5 — Ce qui a été vérifié, et comment (toute la session)
 
 **HORS ÉCRAN — trois bancs d'essai, rejoués à chaque passe :**
 
@@ -562,7 +722,7 @@ classement. *Mesuré après : **927 px** sur ordinateur, 1 566 sur téléphone, 
 - **21 pages du site**, de 375 à 1 240 px : aucun écran vide, aucun débordement,
   aucune erreur console.
 - **98 tuiles** portent leur translucidité, et **aucun conteneur de photos n'a de
-  fond** (§ 2.11).
+  fond** (§ 3.11).
 - **Les gestes, de bout en bout** : cocher une tâche ouvre la fenêtre de durée
   *sans* naviguer ; la tuile mène aux tâches ; une idée se choisit et se pose sur
   un jour ; « Préparer sa com » ouvre la fiche sur son mois.
@@ -587,7 +747,7 @@ Noé, et on ne saisit pas ses identifiants.*
 > transition et `color(srgb …)` au repos. **On peint la couleur dans un canevas et
 > on lit son alpha.** *Six « fautives » fantômes trouvées ainsi.*
 
-### § 2.6 — Les pièges payés (ils ne se devinent pas)
+### § 3.6 — Les pièges payés (ils ne se devinent pas)
 
 - **`node --check` NE VÉRIFIE PAS UN MODULE ES.** Une virgule en trop dans une
   liste d'import (`{ CHEVRON,, friseDeLaSemaine }`) **est passée sans un mot** —
@@ -611,7 +771,7 @@ Noé, et on ne saisit pas ses identifiants.*
   spécificité. Vider le cache avant d'avoir mesuré la règle gagnante fait perdre
   du temps et accuser le mauvais coupable.*
 
-### § 2.7 — SECOND TOUR : la forme, et les quatre pages empruntées
+### § 3.7 — SECOND TOUR : la forme, et les quatre pages empruntées
 
 **Quatre demandes de Noé après avoir vu l'accueil**, dont une qui en corrige une
 autre en cours de route :
@@ -665,7 +825,7 @@ intacts** — accent doré et frises d'un côté, « tous espaces » et ses filt
 l'autre. La tuile des tâches mène aux tâches ; le rond d'une tâche ouvre la
 fenêtre de durée **sans** naviguer.
 
-### § 2.8 — TROISIÈME TOUR : le calendrier d'un évènement
+### § 3.8 — TROISIÈME TOUR : le calendrier d'un évènement
 
 **Demande de Noé** : *« pour les évènements, dans leur page, je dois avoir un
 calendrier sur lequel je peux prévoir la communication. »*
@@ -711,7 +871,7 @@ rubrique. **Les deux ont été supprimées** (76 publications avant, 76 après).
 Aucun débordement à 375, 791 et 1240 px ; « La saison », le calendrier du site et
 la fiche d'un moment de Yuno sont intacts.
 
-### § 2.9 — QUATRIÈME TOUR : la page Communication devient un hall
+### § 3.9 — QUATRIÈME TOUR : la page Communication devient un hall
 
 **Demande de Noé** : *« fais une refonte de la page communication du FCH, en
 ajoutant un lien ou une page pour gérer la communication des évènements. »*
@@ -754,7 +914,7 @@ com, « 1/9 »), la saison, la banque, les parues.
 375 à 1240 px, aucune erreur console. Les cinq portes mènent où elles disent, et
 le retour « ← Communication » tient sur les quatre sous-pages.
 
-### § 2.10 — CINQUIÈME TOUR : « Préparer sa com » mène à la fiche
+### § 3.10 — CINQUIÈME TOUR : « Préparer sa com » mène à la fiche
 
 **Demande de Noé** : *« le lien de préparer sa com doit mener à la page de
 l'évènement. »*
@@ -790,7 +950,7 @@ foi :
    le lien, mais l'accueil et la fiche affichent donc deux noms pour la même
    soirée.
 
-### § 2.11 — SIXIÈME TOUR : les tuiles de l'accueil flottent
+### § 3.11 — SIXIÈME TOUR : les tuiles de l'accueil flottent
 
 **Demande de Noé** : *« diminue un peu l'opacité des fonds de tuiles dans la page
 d'accueil, et rajoute une légère ombre portée vers le bas à droite. »*
@@ -834,7 +994,7 @@ flottent ».
   On peint la couleur dans un canevas et on lit son alpha. Six « fautives »
   fantômes trouvées ainsi.*
 
-### § 2.12 — La phrase de la Présidence
+### § 3.12 — La phrase de la Présidence
 
 **Demande de Noé** : *« enlève cette petite phrase »* — « Projet du club,
 décisions et coordination », sous le titre du groupe Présidence.
@@ -854,7 +1014,7 @@ rangée** — *mesuré, les deux tuiles du haut font maintenant la même hauteur
 champs — « Lionel » sort avec ses trois rôles), et
 `node tools/verifier-organigramme-fch.js` passe : 44 fiches, 23 groupes.*
 
-### § 2.13 — ⚠️ LES ALLERS-RETOURS DE NOÉ (à ne pas « corriger »)
+### § 3.13 — ⚠️ LES ALLERS-RETOURS DE NOÉ (à ne pas « corriger »)
 
 **Cinq décisions ont été prises, puis REPRISES par lui en cours de session.** Ce
 sont les plus fragiles du lot : chacune ressemble à une erreur quand on arrive
@@ -874,19 +1034,19 @@ sur la porte et un autre en tête de page, ce sont deux noms pour une page*, le
 défaut corrigé dans le hub le 28 août. C'est le CONTEXTE (le hall de la
 Communication) qui dit de quoi on parle.
 
-### § 2.14 — Ce qui est TRANCHÉ et sort des questions ouvertes
+### § 3.14 — Ce qui est TRANCHÉ et sort des questions ouvertes
 
 - **L'accueil du site du club n'est plus à repenser.** Sa forme est écrite dans
   `fch-spec.md` et son classement est éprouvé hors écran. *Ce qui reste ouvert est
   le CONTENU des rangs, pas leur mécanique.*
 - **Le site du club a ses écrans du cap**, et la règle qui les fait tenir
   (`cap-adresses.js`, `dansUnSite`) vaut pour les DEUX sites et le prochain :
-  le § 8 disait « le FCH n'a rien reçu », c'est faux depuis cette session — *mais
-  seulement pour le cap ; les formats reproductibles du § 3.6, point 3, restent
+  le § 9 disait « le FCH n'a rien reçu », c'est faux depuis cette session — *mais
+  seulement pour le cap ; les formats reproductibles du § 4.6, point 3, restent
   chez Yuno seul.*
 - **La question « où gérer la com des évènements » est réglée** : leur fiche porte
   son calendrier, et la page Communication y mène. *Le rangement au menu, lui,
-  reste sous « Le club » — voir § 2.9 pour la conséquence assumée sur le dock.*
+  reste sous « Le club » — voir § 3.9 pour la conséquence assumée sur le dock.*
 - **La forme des tuiles du site est fixée** : translucides à 82 % avec une ombre
   de 15 % vers le bas à droite, pour toutes celles qui sont posées SUR la page.
   Le critère qui décide est celui du 30 août, et il est écrit.
@@ -894,13 +1054,13 @@ Communication) qui dit de quoi on parle.
   spécificité, payé aux 10e et 11e fois**, sont consignés dans `CLAUDE.md`. *Ils
   n'ont plus à se redécouvrir.*
 
-### § 2.15 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
+### § 3.15 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
 
-**Rien n'attend sur `main`**, et le déploiement est vérifié en ligne (§ 2.5). Ce
+**Rien n'attend sur `main`**, et le déploiement est vérifié en ligne (§ 3.5). Ce
 qui suit est classé par ce qui se périme le plus vite.
 
 1. **DEUX ÉCARTS DE DONNÉES À FAIRE TRANCHER PAR NOÉ**, révélés par le
-   rapprochement du § 2.10 et **non corrigés** — ce sont ses données, et le
+   rapprochement du § 3.10 et **non corrigés** — ce sont ses données, et le
    planning officiel du club fait foi :
    - **le goûter de Noël est au 18 décembre en base et au 19 au planning**
      (`EVENEMENTS_CLUB`, transcrit du planning). Le rapprochement le rattrape par
@@ -909,9 +1069,9 @@ qui suit est classé par ce qui se périme le plus vite.
      alors que le planning dit « **Concours** de pétanque ». Sans conséquence
      pour le lien, mais l'accueil annonce un nom et la fiche un autre.
 2. **DEUX DÉCISIONS PRISES SANS LUI DEMANDER, dites mais non confirmées**
-   (§ 2.3) : les victoires ont quitté l'accueil du site, et le rang 4 de la
+   (§ 3.3) : les victoires ont quitté l'accueil du site, et le rang 4 de la
    cascade ne parle que des virements — pas des 65 engagements.
-3. **LE SURVOL D'UNE PORTE NE SE « CORRIGE » PAS** (§ 2.11) : c'est un voile qui
+3. **LE SURVOL D'UNE PORTE NE SE « CORRIGE » PAS** (§ 3.11) : c'est un voile qui
    EFFACE le fond de la tuile, pas un voile qui s'ajoute. *Le réécrire en
    `color-mix` fait tomber l'encre discrète à 4,20:1, sous le seuil AA.* C'est
    écrit dans `fch.css` à côté de la règle, et dans `fch-spec.md`.
@@ -921,13 +1081,13 @@ qui suit est classé par ce qui se périme le plus vite.
    projet et celle d'un objectif gardent chacune la leur, mot pour mot. **Les
    faire basculer est un chantier à part** — et c'est la dette qui se paie quand
    l'une des quatre cesse d'avaler le clic qui suit un glissement.
-5. **Les points ouverts du FCH n'ont pas bougé** : voir § 5.6 — les 13 logos
+5. **Les points ouverts du FCH n'ont pas bougé** : voir § 6.6 — les 13 logos
    manquants sur 20, la modification et la suppression d'un partenaire, la porte
    partenaires du hall du club, les portraits homonymes.
 
 ---
 
-> **LES RELAIS CI-DESSOUS SONT ANTÉRIEURS.** Le § 3 était la reprise immédiate
+> **LES RELAIS CI-DESSOUS SONT ANTÉRIEURS.** Le § 4 était la reprise immédiate
 > jusqu'à celui-ci.
 >
 > **COMMENT LIRE LEUR NUMÉROTATION.** Chaque session prend le rang 0 et pousse
@@ -942,12 +1102,12 @@ qui suit est classé par ce qui se périme le plus vite.
 >   étiquettes, pas des numéros.
 >
 > *Les deux ont été décalés par erreur le 17 septembre, puis remis. Un décalage
-> automatique doit s'arrêter à la fin du § 6 : au-delà, la numérotation est
+> automatique doit s'arrêter à la fin du § 7 : au-delà, la numérotation est
 > locale.* **Conséquence héritée, non résolue** : quelques renvois d'archives vers
 > `§ N.x` pointent vers une section qui EXISTE mais qui n'est plus celle qu'ils
 > désignaient. Ils sont profonds dans le document et sans usage courant.
 
-## § 3 — Relais du 16 septembre, NUIT (Yuno : une idée est un FORMAT)
+## § 4 — Relais du 16 septembre, NUIT (Yuno : une idée est un FORMAT)
 
 **Commité ET POUSSÉ sur `main`** (`b8be00a`), donc **en ligne** : GitHub Pages
 sert la nouvelle version — *vérifié, `construireBarreIdees` et la nouvelle rampe
@@ -955,13 +1115,13 @@ sert la nouvelle version — *vérifié, `construireBarreIdees` et la nouvelle r
 
 **UNE SESSION PARALLÈLE A TRAVAILLÉ SUR LE FCH pendant celle-ci** (`008ca2b`,
 « Structure le projet du club et les évènements de saison ») : son relais est le
-§ 4 ci-dessous, et elle a réécrit la tête de ce document. Les deux travaux ne se
+§ 5 ci-dessous, et elle a réécrit la tête de ce document. Les deux travaux ne se
 touchent pas — l'un est dans `js/yuno.js` et `js/publications.js`, l'autre dans
 `js/projet-club.js` et `js/evenements-club.js` — mais **`js/hermitage.js` et
 `css/fch.css` ont été modifiés des deux côtés à des heures différentes.** Rien
 n'a été perdu (git l'aurait dit), mais c'est à savoir.
 
-### § 3.1 — LA RÈGLE, ET ELLE COMMANDE TOUT LE RESTE
+### § 4.1 — LA RÈGLE, ET ELLE COMMANDE TOUT LE RESTE
 
 Noé, en une phrase : *« une idée doit être reproductible, ce n'est pas seulement
 un contenu à faire une fois — par exemple le avant/après est reproductible
@@ -986,7 +1146,7 @@ publication**.*
 **Le détail vit dans `docs/yuno-spec.md`**, qui fait autorité et a été tenu à
 jour à chaque étape. Ce relais dit ce qui a été DÉCIDÉ et ce qui reste ouvert.
 
-### § 3.2 — LES QUATORZE DEMANDES, DANS L'ORDRE
+### § 4.2 — LES QUATORZE DEMANDES, DANS L'ORDRE
 
 La forme s'est cherchée en une longue série de corrections. **Celles marquées ⚠️
 renversent la précédente** — c'est exactement ce qu'une session future
@@ -1006,14 +1166,14 @@ renversent la précédente** — c'est exactement ce qu'une session future
 9. *« mets que l'icône, pas de texte »* ;
 10. les tuiles de la banque font toutes la même taille, l'état s'y règle ;
 11. *« plus de place dans la pastille, et texte en minuscule »*, puis « moins
-    d'espace entre les états » (une régression, voir § 3.4) ;
+    d'espace entre les états » (une régression, voir § 4.4) ;
 12. ⚠️ l'ordre de la tuile, en **trois corrections successives** : détails sous
     le titre → état et programmer en haut → **finalement en bas** ;
 13. ⚠️ *« j'aime pas la forme de ces pastilles, ça ne donne pas vie à l'idée »* —
     **renverse l'homogénéisation du 15 septembre** ;
 14. *« rajoute un mode de tri et de filtre comme on a fait ailleurs »*.
 
-### § 3.3 — LES DÉCISIONS, AVEC LEUR RAISON
+### § 4.3 — LES DÉCISIONS, AVEC LEUR RAISON
 
 - **REPRODUCTIBLE PAR DÉFAUT**, l'exception se déclare. C'est l'ordre des mots de
   Noé : une idée EST un format. **Seule l'exception porte un mot** — écrire
@@ -1049,7 +1209,7 @@ renversent la précédente** — c'est exactement ce qu'une session future
   `.livres-*` comprises : *écrire un troisième dessin pour un geste qui en a déjà
   un, c'est fabriquer la divergence.*
 
-### § 3.4 — LES PIÈGES PAYÉS (ils ne se devinent pas)
+### § 4.4 — LES PIÈGES PAYÉS (ils ne se devinent pas)
 
 - **UN CHAMP OUBLIÉ PART À LA POUBELLE SANS ERREUR.** `creerPublication` ne
   recopie que les colonnes qu'elle nomme : la première parution est née avec
@@ -1077,7 +1237,7 @@ renversent la précédente** — c'est exactement ce qu'une session future
 - **LA MARGE DE `.choix-champ`, TROISIÈME FOIS** : 12 px de respiration de
   formulaire, qui décalent une pastille de six pixels dans une rangée centrée.
 
-### § 3.5 — CE QUI A ÉTÉ VÉRIFIÉ, ET COMMENT
+### § 4.5 — CE QUI A ÉTÉ VÉRIFIÉ, ET COMMENT
 
 - **Le chemin complet du format, en base** : « How I edited this pic » programmé
   au 25 septembre → la parution naît datée, en « idée », `reproductible = false`,
@@ -1094,7 +1254,7 @@ renversent la précédente** — c'est exactement ce qu'une session future
 - **Le déploiement**, en ligne : `construireBarreIdees` et `TEINTES_ETAPE =
   [248, 200, 145]` répondent sur `noedelahaye-sketch.github.io/hub/`.
 
-### § 3.6 — PAR OÙ REPRENDRE (du plus pressé au moins)
+### § 4.6 — PAR OÙ REPRENDRE (du plus pressé au moins)
 
 1. **LES TROIS IDÉES UNIQUES DE NOÉ SONT ENCORE MARQUÉES REPRODUCTIBLES**, et
    c'est à LUI de les basculer : « Mes finances de photographe », « Ce que je
@@ -1114,9 +1274,9 @@ renversent la précédente** — c'est exactement ce qu'une session future
 5. **L'ICÔNE SEULE DU RÉGLAGE « REPRODUCTIBLE » S'APPREND** : une pile de
    feuilles ne se devine pas, et il n'y a plus que l'état allumé/éteint pour dire
    si le réglage est posé. *Ne pas y remettre le mot sans rouvrir la question.*
-6. Les points ouverts du FCH restent ceux du § 5.6 et du § 2.
+6. Les points ouverts du FCH restent ceux du § 6.6 et du § 3.
 
-### § 3.7 — À SAVOIR POUR LA SUITE
+### § 4.7 — À SAVOIR POUR LA SUITE
 
 **Le hash de la page a changé plusieurs fois entre deux appels d'outil**, comme à
 la session précédente, et **une idée a été retrouvée deux fois en « contenu
@@ -1127,10 +1287,10 @@ mentait.
 
 ---
 
-## § 4 — Relais du 16 septembre (projet du club et évènements)
+## § 5 — Relais du 16 septembre (projet du club et évènements)
 
 Ce relais prime sur les descriptions antérieures de ces pages. *Il a été écrit
-par une session PARALLÈLE à celle du § 3, et son commit (`008ca2b`) est poussé
+par une session PARALLÈLE à celle du § 4, et son commit (`008ca2b`) est poussé
 depuis — le déploiement est vérifié en ligne.*
 
 - Le projet du club présente la mission, les six valeurs et trois priorités de
@@ -1159,12 +1319,12 @@ sans les outils d'édition et de suivi complet des objectifs du hub.
 
 Les modifications documentaires déjà présentes ont été conservées dans cette livraison.
 
-> Historique précédent : « § 3 — Relais du 16 septembre, TARD » ci-dessous.
+> Historique précédent : « § 6 — Relais du 16 septembre, TARD » ci-dessous.
 
-## § 5 — Relais du 16 septembre, TARD (le site du club se range en halls)
+## § 6 — Relais du 16 septembre, TARD (le site du club se range en halls)
 
 **Commité ET POUSSÉ sur `main`** (demande de Noé), donc **en ligne** — le dépôt
-est servi par GitHub Pages. Le § 4 ci-dessous disait « rien n'est poussé » :
+est servi par GitHub Pages. Le § 5 ci-dessous disait « rien n'est poussé » :
 c'était vrai à l'heure où il a été écrit, ça ne l'est plus, et ses huit commits
 sont partis avec les deux de cette session.
 
@@ -1175,7 +1335,7 @@ sont partis avec les deux de cette session.
 a été mis à jour à chaque étape. Ce relais ne le recopie pas : il dit ce qui a
 été DÉCIDÉ, ce qui a été VÉRIFIÉ, et ce qui reste ouvert.
 
-### § 5.1 — Ce que Noé a demandé, dans l'ordre
+### § 6.1 — Ce que Noé a demandé, dans l'ordre
 
 Sept demandes, dont **trois se sont corrigées en cours de route** — elles sont
 signalées, parce que c'est exactement ce qu'une session future « corrigerait »
@@ -1198,10 +1358,10 @@ en croyant bien faire.
 6. **« intègre réunions à club »**, puis **« change créer en communication, et
    ajoute un onglet pour les partenaires (qui remplace donc réunions) »**, puis
    **« Com' au lieu de communication »**. ⚠️ *Trois demandes qui se suivent et se
-   complètent ; la troisième arbitre un problème de place, voir § 3.3.*
+   complètent ; la troisième arbitre un problème de place, voir § 4.3.*
 7. **« le texte doit être à la droite du logo partenaire »** (la fiche).
 
-### § 5.2 — Ce qui a été construit
+### § 6.2 — Ce qui a été construit
 
 **UNE SECTION QUI NE PORTE QUE DES CARTES N'A RIEN À POSER DESSOUS.**
 `habillerLesSections` (js/hermitage.js) enveloppe chaque `section.bloc` du site
@@ -1245,13 +1405,13 @@ d'une tuile de livre. L'illustration est un **emplacement déclaré**
 de l'aperçu : sans lui, le nom ne pourrait pas se poser ENTRE les deux.
 
 **LE DOCK DEVIENT `Accueil · Com' · Partenaires · Club · Calendrier`.** Voir
-§ 3.3 pour les trois décisions qui l'ont fait.
+§ 4.3 pour les trois décisions qui l'ont fait.
 
 **LA TÊTE D'UNE FICHE MET LE LOGO À GAUCHE ET LE TEXTE À SA DROITE.** Empilés,
 la plaque, le nom, l'offre et l'état occupaient trois cents pixels **avant le
 premier engagement** — or c'est la liste qu'on vient lire.
 
-### § 5.3 — Les décisions de Noé, avec leur raison
+### § 6.3 — Les décisions de Noé, avec leur raison
 
 **À NE PAS « CORRIGER » EN CROYANT BIEN FAIRE** — chacune renverse quelque chose
 qui était écrit ailleurs, ou arbitre entre deux options.
@@ -1317,7 +1477,7 @@ qui était écrit ailleurs, ou arbitre entre deux options.
   Elle a dit « Aucune réunion au calendrier » avec « 2 » juste à côté : vrai, et
   deux lignes qui se contredisent dans la même tuile.
 
-### § 5.4 — Ce qui a été vérifié, et comment
+### § 6.4 — Ce qui a été vérifié, et comment
 
 - **À l'écran, de 375 px à 935** : les trois pages partenaires, la fiche d'un
   partenaire, le hall du club, ses cinq écrans, les quatre pages des réunions, le
@@ -1330,13 +1490,13 @@ qui était écrit ailleurs, ou arbitre entre deux options.
   partenaires 20 ATOL Valence… » — le nom avant l'aperçu.
 - **`prochainEntrainement`, hors écran, sur les sept jours** : dimanche renvoie
   au lundi, les six autres tombent sur « Aujourd'hui ».
-- **LE DÉPLOIEMENT GITHUB PAGES, en ligne** (ce qui clôt le point 7 du § 6.7) :
+- **LE DÉPLOIEMENT GITHUB PAGES, en ligne** (ce qui clôt le point 7 du § 7.7) :
   `https://noedelahaye-sketch.github.io/hub/` répond 200, `fch-hall` apparaît
   17 fois dans `js/hermitage.js` servi, `suivi-fiche-texte` dans
   `js/partenaires-suivi.js`, `flex-wrap: nowrap` deux fois dans `css/fch.css`.
   **Les deux commits de la session sont publiés.**
 
-### § 5.5 — Les pièges payés (ils ne se devinent pas)
+### § 6.5 — Les pièges payés (ils ne se devinent pas)
 
 - **LA SPÉCIFICITÉ, UNE NEUVIÈME FOIS.** Le hall du club, posé d'abord dans une
   `section.bloc` : au-delà de 60 rem, `.bloc ul` passe toute liste en grille de
@@ -1365,17 +1525,17 @@ qui était écrit ailleurs, ou arbitre entre deux options.
   cocher, laissant **deux engagements cochés en base**. Remis à zéro et
   revérifié (`0/70`).
 
-### § 5.6 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
+### § 6.6 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
 
-> **PARTIELLEMENT DÉPASSÉ — lire le § 3.6 d'abord.** Tout ce qui est écrit ici a
+> **PARTIELLEMENT DÉPASSÉ — lire le § 4.6 d'abord.** Tout ce qui est écrit ici a
 > été POUSSÉ depuis (`b8be00a`), donc plus rien n'attend sur `main`. Les points
 > ouverts du FCH, eux, tiennent toujours.
 
 **Ce qui était périssable l'est moins : tout est poussé et vérifié en ligne.**
-Les points 1 et 7 du § 6.7 sont clos. Restent, du plus pressé au moins :
+Les points 1 et 7 du § 7.7 sont clos. Restent, du plus pressé au moins :
 
 1. **CONFIRMER AVEC NOÉ : le hall du club n'a plus de porte partenaires.**
-   C'est la seule décision de la session qui ne soit pas la sienne (§ 3.3). La
+   C'est la seule décision de la session qui ne soit pas la sienne (§ 4.3). La
    remettre coûte une ligne — `porteDesPartenaires(etat.partenairesSuivi, …)`
    dans `hallDuClub`.
 2. **QUATRE ENGAGEMENTS SONT COCHÉS EN BASE, datés du 16 septembre** — « Publier
@@ -1393,7 +1553,7 @@ Les points 1 et 7 du § 6.7 sont clos. Restent, du plus pressé au moins :
    pas MAX ELEC, « SOLUVIA » n'est pas SOLUWASTE. `STURM.pdf` est un flyer, pas
    un logo.
 4. **LE SUIVI DES PARTENAIRES N'A TOUJOURS NI MODIFICATION NI SUPPRESSION.** Le
-   point 6 du § 6.7 est **à moitié clos** : l'état se change désormais d'un
+   point 6 du § 7.7 est **à moitié clos** : l'état se change désormais d'un
    geste. **Le montant, l'offre, la commune, le CERFA et les notes ne se
    corrigent toujours pas**, et un partenaire ne se supprime pas depuis l'écran.
    `modifierPartenaire` et `supprimerPartenaire` existent dans `js/api.js` et ne
@@ -1408,24 +1568,24 @@ Les points 1 et 7 du § 6.7 sont clos. Restent, du plus pressé au moins :
 7. **Les trois portraits « Thibault CARTERON » ne se ressemblent pas** non plus.
    Noé a confirmé que Kepo EST Thibault ; le hub garde celui des commissions.
 
-### § 5.7 — Ce qui est TRANCHÉ et sort des questions ouvertes
+### § 6.7 — Ce qui est TRANCHÉ et sort des questions ouvertes
 
-- **Le point 1 du § 6.7 (« pousser ») est clos** : poussé le 16 septembre au
-  soir, et le déploiement est vérifié en ligne (§ 3.4).
-- **Le point 7 du § 6.7 (« vérifier GitHub Pages ») est clos**, pour la même
+- **Le point 1 du § 7.7 (« pousser ») est clos** : poussé le 16 septembre au
+  soir, et le déploiement est vérifié en ligne (§ 4.4).
+- **Le point 7 du § 7.7 (« vérifier GitHub Pages ») est clos**, pour la même
   raison.
-- **Le point 6 du § 6.7 est à moitié clos** : l'état se change, le reste non
-  (voir § 5.6, point 4). *Il reste donc dans les questions ouvertes, reformulé.*
+- **Le point 6 du § 7.7 est à moitié clos** : l'état se change, le reste non
+  (voir § 6.6, point 4). *Il reste donc dans les questions ouvertes, reformulé.*
 - **La forme des halls du site n'est plus à inventer** : `fch-hall-*` est le
   dessin, et il sert les deux. Une troisième porte ailleurs le reprend.
 - **La question du nombre d'onglets du dock FCH est tranchée** : cinq, et
   lesquels. *`docs/fch-spec.md` § « LE DOCK, REFONDU LE 16 SEPTEMBRE 2026 » porte
   les trois décisions et leur raison.*
 
-## § 6 — Relais du 16 septembre au SOIR (organigrammes, projet du club, partenaires)
+## § 7 — Relais du 16 septembre au SOIR (organigrammes, projet du club, partenaires)
 
 **Tout est commité sur `main`.** Huit commits, de `b79e124` à `0994277`.
-*(Ils ont été poussés depuis, avec la session du § 3 — la phrase d'origine,
+*(Ils ont été poussés depuis, avec la session du § 4 — la phrase d'origine,
 « rien n'est poussé », ne vaut plus.)*
 
     b79e124  Un portrait individuel par personne dans « Qui fait quoi »
@@ -1441,7 +1601,7 @@ Le détail de chaque écran vit dans **`docs/fch-spec.md`**, qui fait autorité 
 a été mis à jour à chaque commit. Ce relais ne le recopie pas : il dit ce qui a
 été DÉCIDÉ, ce qui a été VÉRIFIÉ, et ce qui reste ouvert.
 
-### § 6.1 — Les organigrammes (ex-« Qui fait quoi »)
+### § 7.1 — Les organigrammes (ex-« Qui fait quoi »)
 
 - **Un portrait individuel par personne**, pris dans les exports découpés du
   club, à la place des fenêtres SVG taillées dans les photos de groupe.
@@ -1468,7 +1628,7 @@ a été mis à jour à chaque commit. Ce relais ne le recopie pas : il dit ce qu
   du bureau (Coprésident, Trésorier), qui est un TITRE et que rien d'autre ne
   dirait.
 
-### § 6.2 — Le projet du club
+### § 7.2 — Le projet du club
 
 Trois étages, dans l'ordre où le club les a écrits en quatre réunions : la
 mission dit POURQUOI, les valeurs COMMENT on se tient, les objectifs VERS QUOI
@@ -1486,7 +1646,7 @@ on va. Données dans `js/projet-fch.js`, écran dans `js/projet-club.js`.
   quels. Les trois objectifs de l'AG restent à part, leurs mots n'étant pas ceux
   du tableau.
 
-### § 6.3 — Les partenaires : un hall à trois portes
+### § 7.3 — Les partenaires : un hall à trois portes
 
 **La page n'est plus un annuaire, c'est un suivi d'engagements.** Le carnet n'a
 pas disparu : ces contacts vivent toujours dans le réseau de Yuno, qui est la
@@ -1515,7 +1675,7 @@ même table.
   plaque BLANCHE (ceux du club sont dessinés pour du papier). Sans logo, la
   tuile porte le nom sur une plaque pointillée.
 
-### § 6.4 — Les décisions de Noé, avec leur raison
+### § 7.4 — Les décisions de Noé, avec leur raison
 
 **Celles qui ont fait un aller-retour sont marquées ⟲ : une session future ne
 doit pas les « corriger » en croyant bien faire.**
@@ -1545,7 +1705,7 @@ doit pas les « corriger » en croyant bien faire.**
   n'ont pas de commission ; le secrétariat, la trésorerie, la buvette et la
   présidence n'ont pas de pôle.
 
-### § 6.5 — Ce qui a été vérifié, et comment
+### § 7.5 — Ce qui a été vérifié, et comment
 
 - `node tools/verifier-organigramme-fch.js` — **44 fiches, 23 groupes** :
   photos, cadrages carrés, rôles, cache, un portrait par personne, absence de
@@ -1563,7 +1723,7 @@ doit pas les « corriger » en croyant bien faire.**
 - **Aucun logo ni montant privé dans le code public** : contrôlé par `grep`
   avant chaque commit.
 
-### § 6.6 — Les pièges payés (ils ne se devinent pas)
+### § 7.6 — Les pièges payés (ils ne se devinent pas)
 
 1. **`var()` sur un jeton INEXISTANT annule toute la déclaration, en silence.**
    `--espace-20` n'existe pas (l'échelle est 4, 8, 12, 16, 24, 32, 48) :
@@ -1587,9 +1747,9 @@ doit pas les « corriger » en croyant bien faire.**
    désignait à la fois l'offre d'un partenaire et une carte du catalogue. Le
    grep de trois secondes vaut aussi à l'intérieur d'un fichier neuf.
 
-### § 6.7 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
+### § 7.7 — PAR OÙ REPRENDRE (du plus périssable au moins pressé)
 
-> **DÉPASSÉ — lire le § 5.6.** Les points 1 et 7 sont clos (poussé, déploiement
+> **DÉPASSÉ — lire le § 6.6.** Les points 1 et 7 sont clos (poussé, déploiement
 > vérifié), le point 6 est à moitié clos (l'état d'un partenaire se change
 > désormais). Les autres restent ouverts et sont repris là-haut.
 
@@ -1625,7 +1785,7 @@ doit pas les « corriger » en croyant bien faire.**
    de « virement en attente » à « partenaire du club ».
 7. **Le déploiement GitHub Pages reste à vérifier** après le push.
 
-### § 6.8 — Ce qui est TRANCHÉ et sort des questions ouvertes
+### § 7.8 — Ce qui est TRANCHÉ et sort des questions ouvertes
 
 - **« Qui fait quoi » n'est plus une question ouverte de nommage** : la page
   s'appelle « Les organigrammes », partout.
@@ -1640,7 +1800,7 @@ doit pas les « corriger » en croyant bien faire.**
 - **Les portraits de l'organigramme ne sont plus des découpes** : les cinq
   photos de groupe et `kepo.png` ont été supprimées du dépôt.
 
-## § 7 — Relais du 16 septembre, APRÈS-MIDI (FCH, tuiles et organigrammes)
+## § 8 — Relais du 16 septembre, APRÈS-MIDI (FCH, tuiles et organigrammes)
 
 ### État final — 16 septembre 2026
 
@@ -1724,7 +1884,7 @@ mise en documentation, son commit et son push ; ce relais accompagne ce lot.
 
 ### Historique précédent
 
-## § 8 — Relais du 16 septembre, MATIN (Créer refondue, le morph du « + », le clavier, le dock)
+## § 9 — Relais du 16 septembre, MATIN (Créer refondue, le morph du « + », le clavier, le dock)
 
 **Historique antérieur au relais FCH ci-dessus.** Sept chantiers, dont quatre
 nés d'un défaut que Noé a vu sur son téléphone. **Tout est commité et poussé**,
@@ -1991,7 +2151,7 @@ sa raison finit toujours par en casser une autre.*
 
 ---
 
-## § 9 — Relais du 15 septembre, SOIR (l'accueil de Yuno, les modèles, les préparations)
+## § 10 — Relais du 15 septembre, SOIR (l'accueil de Yuno, les modèles, les préparations)
 
 **Elle a été remplacée en tête par « Relais — 16 septembre ».** Quatre chantiers,
 tous sur le site Yuno, tous menés par des demandes de Noé corrigées au fil de l'écran.
@@ -2184,7 +2344,7 @@ Détail dans **`yuno-spec.md`, « `#yuno/preparations` »**.
 ---
 
 
-## § 10 — Relais du 15 septembre, après-midi (navigation, typographie, événements)
+## § 11 — Relais du 15 septembre, après-midi (navigation, typographie, événements)
 
 Cette section décrit la session la plus récente et prime sur les descriptions
 historiques de navigation et de typographie plus bas dans ce document.
