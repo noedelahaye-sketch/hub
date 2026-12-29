@@ -2058,6 +2058,27 @@ export async function enregistrerEnvoi({ contact, statut }) {
   return { envoi, contact: misAJour };
 }
 
+// Un envoi noté par erreur : une ligne du journal part, et la fiche retrouve ce
+// qu'elle disait. `avant` est ce qu'elle disait juste avant cet envoi ; sans lui
+// (la page a été rechargée), on le relit dans le journal, et le statut ne bouge
+// que s'il ne reste aucun message.
+export async function retirerEnvoi({ contact, date, avant }) {
+  const envois = verifier(
+    await client.from('journal_envois').select('id, date').eq('contact_id', contact.id)
+      .order('date', { ascending: false }),
+  );
+  const vise = envois.find((envoi) => envoi.date === date);
+  if (vise) {
+    const { error } = await client.from('journal_envois').delete().eq('id', vise.id);
+    if (error) throw error;
+  }
+  const restants = envois.filter((envoi) => envoi !== vise);
+  return modifierContact(contact.id, avant ?? {
+    date_dernier_envoi: restants[0]?.date ?? null,
+    ...(!restants.length && contact.statut === 'message_envoye' ? { statut: 'pas_de_contact' } : {}),
+  });
+}
+
 // Le vivier de pistes : les clubs à contacter, définis avec Noé (15 août
 // 2026). Une piste avance par faits — choisie pour la fournée, puis contactée
 // (datée) — et « contactée » ne redescend jamais.

@@ -22,6 +22,13 @@ fait autorité, « Où on en est » compris ; le
 [README du Worker](../cloudflare/joueurs/README.md) dit ses adresses et ses secrets.
 Ce relais ne les recopie pas.
 
+**DEPUIS, L'ÉCRAN A ÉTÉ REFAIT EN DEUX ÉTAPES** (Matchs, Joueurs), pour le téléphone
+d'abord : voir la fin de [joueurs-spec.md](joueurs-spec.md). Le bloc « À contacter »
+cité plus bas n'existe plus, on écrit depuis la liste. Vérifié à 375 et 1 280 px sur
+les vraies données, écritures simulées ; **pas sur un vrai iPhone**. Les messages de
+Monaco-Nice sont partis : le point 1 du § 0.6 est clos. **Ouvert** : les joueurs
+masqués ne le sont que sur l'appareil, les partager demande une colonne en base.
+
 ### § 0.1 — Ce qui a été construit
 
 | | | Où |

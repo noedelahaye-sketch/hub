@@ -1,6 +1,6 @@
 # Les joueurs de la semaine (site Yuno)
 
-Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0 à 4 faites** — voir « Où on en est », en fin de page.
+Cahier des charges à poser dans `docs/joueurs-spec.md` du hub, puis à donner à Claude Code. Écrit le 28 décembre 2026 d'après le code en ligne au 22 décembre. **État au 29 décembre 2026 : étapes 0 à 4 faites, puis l'écran refait en trois étapes** — voir « Où on en est », en fin de page.
 
 ## Le besoin
 
@@ -160,3 +160,17 @@ Ne pas lire Instagram automatiquement depuis le site ou le Worker : la plateform
 - **La fiche du réseau** se retrouve par son lien, puis par son compte, puis par son nom. Même nom mais autre compte : c'est un homonyme, une nouvelle fiche est créée.
 - **`statutApresEnvoi` vit dans `js/envois.js`**, partagé avec le réseau.
 - Un joueur coché dont l'âge devient mineur ou inconnu n'a plus aucun des trois gestes.
+
+**L'écran, refait en deux étapes** (29 et 30 décembre 2026, demandes de Noé). Les matchs, puis les joueurs : une seule à l'écran, le rang du haut mène de l'une à l'autre et reste visible quand on descend. **Le téléphone d'abord** : c'est là qu'il s'en sert. *Une étape « Messages » a vécu une journée entre-temps : cocher d'abord, écrire ensuite ne lui servait pas. Il écrit depuis la liste, en voyant les minutes et le compte.*
+
+- **La case dit « message envoyé »**, et rien d'autre. Elle crée la fiche du réseau, écrit le journal et date la relation, comme avant. La décocher défait les trois (`retirerEnvoi`, js/api.js).
+- **Un bouton « Message » par équipe** : le texte ne change que d'adversaire et de jour, il est donc le même pour tous ses joueurs. On le copie une fois, puis on ouvre les comptes un à un.
+- **Le récap ouvre la page et sert de filtre** : le total, puis chaque équipe avec son nombre de messages partis, pour les matchs choisis.
+- **Masquer un joueur** : la petite croix en tête de ligne, la case étant au bout, sous le pouce ; « 1 masqué », sous l'équipe, le remet. **Sur cet appareil seulement** (`yuno-joueurs-masques`) : la base n'a pas de colonne pour ça.
+- **Toucher le nom ouvre son Instagram** (même jour, demande de Noé). Le compte ne s'écrit plus dans la liste ; sans compte, le nom ouvre le détail.
+- **Une mini tuile par joueur**, ses minutes en gros sur la hauteur des deux lignes. Un compte absent ou à vérifier ne se dit que dans le détail.
+- **La flèche ouvre le détail** : le compte et son crayon, qui le corrige ou l'ajoute, les cinq matchs avec leur adversaire, la remarque, et la confirmation d'un « compte à vérifier ».
+- **« Mettre à jour » et « À savoir » sont deux icônes** à côté du titre du match. Le tri est dans les en-têtes, et il n'y a plus de recherche par nom.
+- **Sur ordinateur, les deux équipes face à face**, celle qui reçoit à gauche ; les cinq matchs s'y lisent sans rien ouvrir dès 1 200 px.
+- *Mesuré à 375 px : 51 px par joueur au lieu de 181 à 225.*
+- **L'étape et les matchs choisis se gardent sur l'appareil** (`yuno-joueurs`) : au retour d'Instagram, un téléphone recharge souvent l'application. Une nouvelle semaine repart de l'étape 1.

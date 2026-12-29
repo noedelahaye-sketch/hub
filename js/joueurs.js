@@ -1,8 +1,9 @@
 // Les joueurs de la semaine — `#yuno/joueurs` (29 décembre 2026,
 // docs/joueurs-spec.md).
 //
-// Noé choisit ses affiches du week-end, voit les joueurs des deux équipes avec
-// leurs minutes et leur Instagram, et coche ceux qu'il va contacter. Il lance la
+// DEUX ÉTAPES, une seule à l'écran : les matchs, puis les joueurs. Noé écrit
+// DEPUIS LA LISTE, en voyant les minutes et le compte (30 décembre 2026) : il
+// coche une fois son message parti. Il lance la
 // recherche de Claude, la suit, et enregistre son résultat dès qu'il est prêt —
 // ou à la prochaine ouverture : le Worker le garde sept jours. Pour chaque joueur
 // coché, il prépare le message, ouvre son Instagram et note l'envoi. AUCUN
@@ -12,9 +13,10 @@
 // carrousel : son état vit ici, au niveau du module.
 
 import * as api from './api.js';
-import { depuisDateISO, echapper, echeanceLisible } from './format.js';
-import { messageCourt } from './bulle.js';
-import { modifierAussitot, retirerAussitot, ajouterAussitot } from './ecriture.js';
+import { echapper, echeanceLisible, versDateISO } from './format.js';
+import { messageAnnulable, messageCourt } from './bulle.js';
+import { CRAYON_DETAIL } from './calendrier-commun.js';
+import { modifierAussitot } from './ecriture.js';
 import { lancerRecherche, lireRecherche } from './joueurs-cloud.js';
 import { statutApresEnvoi } from './envois.js';
 import { LOGOS_CLUBS } from './logos-clubs.js';
@@ -45,13 +47,55 @@ const DIVISIONS = {
   ligue1: 'Ligue 1', ligue2: 'Ligue 2', ligue3: 'Ligue 3', belgique: 'Belgique',
   suisse: 'Suisse', allemagne: 'Allemagne', italie: 'Italie', espagne: 'Espagne',
 };
-const TRIS = { total: 'Total', dernier: 'Dernier match', nom: 'Nom' };
 // Revenir sur la page relit la base, mais pas à chaque redessin du site.
 const RELIRE_APRES_MS = 15 * 1000;
 // Une recherche dure de cinq à quinze minutes : trois regards par minute suffisent.
 const SUIVRE_TOUS_LES_MS = 20 * 1000;
 
+const signe = (trace, taille = 18) => `<svg viewBox="0 0 24 24" width="${taille}" height="${taille}" fill="none"
+  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trace}</svg>`;
+const SIGNES = {
+  jour: signe('<path d="M20 11a8 8 0 0 0-14.3-4L3 9.5M3 4v5.5h5.5M4 13a8 8 0 0 0 14.3 4l2.7-2.5M21 20v-5.5h-5.5"/>'),
+  savoir: signe('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.1"/>'),
+  masquer: signe('<path d="M6 6l12 12M18 6 6 18"/>', 13),
+  copier: signe('<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15a2 2 0 0 1-1-1.700V6a2 2 0 0 1 2-2h7.300A2 2 0 0 1 15 5"/>', 15),
+  deplier: signe('<path d="m6 9 6 6 6-6"/>', 13),
+};
+
+const ETAPES = { matchs: 'Matchs', joueurs: 'Joueurs' };
+
+// L'ÉTAPE ET LES MATCHS SE GARDENT SUR L'APPAREIL : au retour d'Instagram, un
+// téléphone recharge souvent l'application, et il faudrait tout rechoisir. Une
+// commodité d'affichage, donc pas en base.
+const CLE_REPRISE = 'yuno-joueurs';
+function lireLaReprise() {
+  try { return JSON.parse(localStorage.getItem(CLE_REPRISE)) ?? {}; } catch { return {}; }
+}
+function garderLaReprise() {
+  try {
+    localStorage.setItem(CLE_REPRISE, JSON.stringify({ etape: etat.etape, matchs: [...(etat.selection ?? [])] }));
+  } catch { /* Sans stockage, on repart de la première étape. */ }
+}
+
+// LES JOUEURS MASQUÉS, SUR CET APPAREIL SEULEMENT : la base n'a pas de colonne
+// pour ça.
+const CLE_MASQUES = 'yuno-joueurs-masques';
+function lireLesMasques() {
+  try { return new Set(JSON.parse(localStorage.getItem(CLE_MASQUES)) ?? []); } catch { return new Set(); }
+}
+function masquer(id, cache) {
+  if (cache) etat.masques.add(id);
+  else etat.masques.delete(id);
+  try {
+    localStorage.setItem(CLE_MASQUES, JSON.stringify([...etat.masques]));
+  } catch { messageCourt("Cet appareil n'a pas pu le garder pour la prochaine fois."); }
+  dessinerLesListes();
+}
+
 const etat = {
+  masques: lireLesMasques(),
+  etape: 'matchs',
+  details: new Set(), // ce qui est déplié : un joueur, une note, des masqués
   charge: false,
   echec: false,
   chargeLe: 0,
@@ -61,14 +105,12 @@ const etat = {
   choix: [],
   contacts: [],
   modeles: [],
-  contactsReplies: false,
   pistes: new Map(),  // nom du club → son identifiant dans le vivier
   lancements: new Set(), // les affiches dont l'appel est en route
   selection: null,   // Set d'identifiants de matchs ; null = pas encore décidé
   division: 'ligue1',
   equipe: '',
   tri: 'total',
-  cherche: '',
   collage: null,     // le joueur dont on colle l'Instagram
 };
 
@@ -126,8 +168,15 @@ async function charger() {
         pistes: new Map(pistes.map((piste) => [piste.nom, piste.id])),
         charge: true, echec: false, chargeLe: Date.now(),
       });
-      // À la première visite, on ouvre ce qui a déjà ses joueurs, ou les attend.
-      etat.selection ??= new Set(affiches.filter((a) => ['terminee', 'en_cours'].includes(rechercheDe(a)?.etat)).map((a) => a.id));
+      if (!etat.selection) {
+        const reprise = lireLaReprise();
+        const gardes = affiches.filter((a) => reprise.matchs?.includes(a.id));
+        // Une nouvelle semaine n'a aucun de ces matchs : on repart de l'étape 1,
+        // avec ce qui a déjà ses joueurs, ou les attend.
+        if (gardes.length && ETAPES[reprise.etape]) etat.etape = reprise.etape;
+        etat.selection = new Set((gardes.length ? gardes
+          : affiches.filter((a) => ['terminee', 'en_cours'].includes(rechercheDe(a)?.etat))).map((a) => a.id));
+      }
       const divisions = new Set(affiches.map((a) => a.division));
       if (!divisions.has(etat.division)) etat.division = [...divisions][0] ?? 'ligue1';
     } catch (erreur) {
@@ -326,7 +375,7 @@ function blocAffiches() {
   const visibles = etat.affiches.filter((a) => a.division === etat.division);
   return `
     <section class="jds-bloc">
-      <h2 class="jds-titre">Les affiches</h2>
+      <h2 class="hors-ecran">Les matchs</h2>
       ${divisions.length > 1
         ? `<div class="jds-puces" role="group" aria-label="Championnat">
             ${divisions.map((cle) => `
@@ -370,12 +419,26 @@ function blocRecherche(affiche) {
       <p>La dernière recherche n'a pas abouti. ${lignes.length ? texteRemarque(lignes[0]) : ''} ${lienDeSession(recherche)}</p>
       ${bouton('Relancer la recherche', 'car-puce')}`);
   }
-  return cadre(`
-    ${bouton('Mettre à jour les joueurs', 'car-puce')}
-    ${lignes.length
-      ? `<details class="jds-note"><summary>À savoir sur cette recherche (${lignes.length})</summary>
-          <ul>${lignes.map((ligne) => `<li>${texteRemarque(ligne)}</li>`).join('')}</ul></details>`
-      : ''}`);
+  // À jour : les deux gestes sont des icônes, à côté du titre.
+  return lignes.length && etat.details.has(cleDeLaNote(affiche))
+    ? `<ul class="jds-savoir">${lignes.map((ligne) => `<li>${texteRemarque(ligne)}</li>`).join('')}</ul>`
+    : '';
+}
+
+const cleDeLaNote = (affiche) => `note:${affiche.id}`;
+
+function gestesDeLaRecherche(affiche) {
+  const recherche = derniereDe(affiche);
+  if (recherche?.etat !== 'terminee' || etat.lancements.has(affiche.id)) return '';
+  const nom = echapper(nomDe(affiche));
+  const cle = cleDeLaNote(affiche);
+  return `
+    ${affiche.clubs.every((club) => club.pisteId)
+      ? `<button type="button" class="jds-icone" data-jds-chercher="${echapper(affiche.id)}"
+          title="Mettre à jour les joueurs" aria-label="Mettre à jour les joueurs, ${nom}">${SIGNES.jour}</button>` : ''}
+    ${recherche.message
+      ? `<button type="button" class="jds-icone" data-jds-detail="${echapper(cle)}" aria-expanded="${etat.details.has(cle)}"
+          title="À savoir sur cette recherche" aria-label="À savoir sur la recherche, ${nom}">${SIGNES.savoir}</button>` : ''}`;
 }
 
 // Une remarque cite souvent ses sources en clair : l'adresse entière prendrait
@@ -408,185 +471,164 @@ function celluleInstagram(joueur, age) {
           placeholder="Lien ou @compte" aria-label="Instagram de ${echapper(joueur.nom)}"
           autocomplete="off" autocapitalize="none" spellcheck="false">
         <button type="submit" class="car-puce">Garder</button>
-        <button type="button" class="lien-discret" data-jds-annuler>Annuler</button>
+        <button type="button" class="jds-icone" data-jds-annuler aria-label="Annuler" title="Annuler">✕</button>
       </form>`;
   }
-  if (!compte) {
-    return `<button type="button" class="lien-discret" data-jds-coller="${id}"
-      aria-label="Coller l'Instagram de ${echapper(joueur.nom)}">Coller un lien</button>`;
-  }
-  const aVerifier = joueur.instagram_etat !== 'confirme';
+  // Le crayon corrige un compte, ou en pose un quand il manque.
+  const crayon = (nom, texte = '') => `
+      <button type="button" class="jds-icone${texte ? ' jds-icone-texte' : ''}" data-jds-coller="${id}"
+        title="${nom}" aria-label="${nom} de ${echapper(joueur.nom)}">${CRAYON_DETAIL}${texte}</button>`;
+  if (!compte) return crayon("Ajouter l'Instagram", 'Ajouter');
   return `
     <span class="jds-compte">
       <a href="${echapper(adresseInstagram(joueur.instagram))}" target="_blank" rel="noopener noreferrer">@${echapper(compte)}</a>
-      ${aVerifier
-        ? `<span class="jds-discret">à vérifier</span>
-          <button type="button" class="car-puce car-puce-mini" data-jds-confirmer="${id}"
-            aria-label="C'est lui : confirmer @${echapper(compte)} pour ${echapper(joueur.nom)}">C'est lui</button>`
-        : ''}
-      <button type="button" class="jds-corriger" data-jds-coller="${id}"
-        aria-label="Corriger l'Instagram de ${echapper(joueur.nom)}">Corriger</button>
+      ${crayon("Corriger l'Instagram")}
     </span>`;
 }
 
 const minute = (valeur) => (valeur === null ? '?' : String(valeur));
 
+// UNE LIGNE PAR JOUEUR, LE NOM D'ABORD. La case dit « message envoyé », LE NOM
+// OUVRE SON INSTAGRAM, et la flèche le détail : le compte et son crayon, les cinq
+// matchs, la remarque. Sans compte, le nom ouvre le détail, où l'ajouter.
 function ligneJoueur({ joueur, minutes }, affiche, matchs) {
   const age = statutAge(joueur.date_naissance, affiche.date);
   const ans = ageLe(joueur.date_naissance, affiche.date);
-  const choisi = choixDe(joueur.id, affiche.id);
+  const choix = choixDe(joueur.id, affiche.id);
   const envoi = contactDe(joueur)?.date_dernier_envoi;
   const service = [joueur.poste, ans === null ? null : `${ans} ans`].filter(Boolean).join(' · ');
+  const id = echapper(joueur.id);
+  const nom = echapper(joueur.nom);
+  const ouvert = etat.details.has(joueur.id);
+  const adresse = age === 'majeur' ? adresseInstagram(joueur.instagram ?? '') : null;
+  const aConfirmer = adresse && joueur.instagram_etat !== 'confirme';
   return `
-    <tr class="${choisi ? 'jds-choisi' : ''}">
+    <tbody class="jds-joueur${ouvert ? ' jds-ouvert' : ''}">
+    <tr>
+      <td class="jds-plus">
+        <button type="button" class="jds-icone" data-jds-masquer="${id}"
+          title="Masquer" aria-label="Masquer ${nom}">${SIGNES.masquer}</button></td>
+      <th scope="row" class="jds-nom">${adresse
+        ? `<a href="${echapper(adresse)}" target="_blank" rel="noopener noreferrer" title="Ouvrir son Instagram">${nom}</a>`
+        : `<button type="button" class="jds-nom-seul" data-jds-detail="${id}">${nom}</button>`}<button type="button"
+          class="jds-deplier" data-jds-detail="${id}" aria-expanded="${ouvert}" title="Détail" aria-label="Détail de ${nom}">${SIGNES.deplier}</button></th>
+      <td class="jds-poste">${echapper(service)}${envoi ? ` <span class="jds-suivi" title="Dernier message envoyé"><span class="hors-ecran">message envoyé le </span>${jourMois(envoi)}</span>` : ''}</td>
+      <td class="jds-total">${minutes.total}${minutes.incomplet ? '<span title="Une minute est inconnue">+?</span>' : ''}</td>
+      ${minutes.detail.map((valeur, rang) => `
+        <td class="jds-minute${rang === 0 ? ' jds-dernier' : ''}${valeur === 0 ? ' jds-zero' : ''}">${minute(valeur)}</td>`).join('')}
       <td class="jds-case">
-        ${age === 'majeur'
-          ? `<label><input type="checkbox" data-jds-choisir="${echapper(joueur.id)}"
-                data-jds-pour="${echapper(affiche.id)}" ${choisi ? 'checked' : ''} ${choisi?.enVol ? 'disabled' : ''}>
-              <span class="hors-ecran">Je contacte ${echapper(joueur.nom)}</span></label>`
+        ${age === 'majeur' || choix?.envoye_le
+          ? `<label title="Message envoyé"><input type="checkbox" data-jds-envoi="${id}"
+                data-jds-pour="${echapper(affiche.id)}" ${choix?.envoye_le ? 'checked' : ''} ${choix?.enVol ? 'disabled' : ''}>
+              <span class="hors-ecran">Message envoyé à ${nom}</span></label>`
           : ''}
       </td>
-      <th scope="row" class="jds-nom">
-        <span>${echapper(joueur.nom)}</span>
-        <span class="jds-discret">${echapper(service)}</span>
-        ${envoi ? `<span class="jds-suivi">écrit ${echapper(echeanceLisible(depuisDateISO(envoi)))}</span>` : ''}
-        ${joueur.remarque
-          ? `<details class="jds-note"><summary>Note</summary><p>${texteRemarque(joueur.remarque)}</p></details>`
-          : ''}
-      </th>
-      <td class="jds-insta">${celluleInstagram(joueur, age)}</td>
-      <td class="jds-total" data-titre="Total">${minutes.total}${minutes.incomplet ? '<span title="Une minute est inconnue"> +?</span>' : ''}</td>
-      ${minutes.detail.map((valeur, rang) => `
-        <td class="jds-minute${rang === 0 ? ' jds-dernier' : ''}${valeur === 0 ? ' jds-zero' : ''}"
-          data-titre="${rang === 0 ? 'Dernier' : jourMois(matchs[rang].date)}">${minute(valeur)}</td>`).join('')}
-    </tr>`;
+    </tr>
+    ${ouvert
+      ? `<tr class="jds-remarque"><td></td><td colspan="${4 + matchs.length}">
+          <div class="jds-insta">${celluleInstagram(joueur, age)}
+            ${aConfirmer ? '<span>compte à vérifier</span>' : age === 'majeur' && !adresse ? '<span>sans Instagram</span>' : ''}</div>
+          <ul class="jds-matchs">${matchs.map((m, rang) => `
+            <li><span>${jourMois(m.date)} ${echapper(m.adversaire)}</span> <strong>${minute(minutes.detail[rang])}</strong></li>`).join('')}</ul>
+          ${joueur.remarque ? `<p>${texteRemarque(joueur.remarque)}</p>` : ''}
+          ${aConfirmer ? `<button type="button" class="car-puce" data-jds-confirmer="${id}">Confirmer @${echapper(compteInstagram(joueur.instagram))}</button>` : ''}</td></tr>`
+      : ''}
+    </tbody>`;
 }
 
 const jourMois = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
+// LE TRI VIT DANS LES EN-TÊTES : une rangée de puces de moins au-dessus de la liste.
+const triPar = (cle) => (cle === etat.tri ? `aria-sort="${cle === 'nom' ? 'ascending' : 'descending'}"` : '');
+const boutonTri = (cle, nom, pour) =>
+  `<button type="button" class="jds-tri" data-jds-tri="${cle}" aria-label="Trier par ${pour}">${nom}</button>`;
+
 function tableauEquipe(club, affiche) {
   const joueurs = club.pisteId ? etat.joueurs.filter((j) => j.piste_id === club.pisteId) : [];
   const matchs = derniersMatchs(joueurs);
-  const cherche = cleDuNom(etat.cherche);
   // Un joueur gardé d'une recherche ancienne, sans une minute sur ces cinq
   // matchs, n'est plus de la liste : la règle est « au moins une minute ».
   const actifs = joueurs
     .map((joueur) => ({ joueur, minutes: minutesDuJoueur(joueur, matchs) }))
     .filter(({ joueur, minutes }) => dansLaListe(joueur, minutes, matchs));
-  const lignes = trierLesJoueurs(actifs.filter(({ joueur }) => joueur.nom_cle.includes(cherche)), etat.tri);
+  const lignes = trierLesJoueurs(actifs.filter(({ joueur }) => !etat.masques.has(joueur.id)), etat.tri);
+  const masques = trierLesJoueurs(actifs.filter(({ joueur }) => etat.masques.has(joueur.id)), 'nom');
+  const cleMasques = `masques:${club.pisteId}`;
 
   return `
     <section class="jds-equipe">
       <h3>${ecusson(club.nom)}${echapper(club.nom)}
-        <span class="jds-discret">${actifs.length ? `${lignes.length} joueur${lignes.length > 1 ? 's' : ''}` : ''}</span></h3>
+        <span class="jds-discret">${actifs.length ? `${lignes.length} joueur${lignes.length > 1 ? 's' : ''}` : ''}</span>
+        ${lignes.length
+          ? `<button type="button" class="car-puce jds-copier" data-jds-copier="${echapper(club.pisteId)}" data-jds-pour="${echapper(affiche.id)}"
+              aria-label="Copier le message pour les joueurs de ${echapper(club.nom)}">${SIGNES.copier}Message</button>` : ''}</h3>
       ${!actifs.length
         ? `<p class="vide">Ses joueurs s'afficheront ici.</p>`
         : !lignes.length
-          ? `<p class="vide">Personne à ce nom dans cette équipe.</p>`
+          ? `<p class="vide">Tous ses joueurs sont masqués.</p>`
           : `<table class="jds-table">
               <thead><tr>
-                <th scope="col"><span class="hors-ecran">Je le contacte</span></th>
-                <th scope="col">Joueur</th>
-                <th scope="col">Instagram</th>
-                <th scope="col" class="jds-total">Total</th>
-                ${matchs.map((m) => `
-                  <th scope="col" class="jds-minute" title="${echapper(`${m.adversaire} · ${m.competition ?? ''}`)}">
-                    ${jourMois(m.date)}<span>${echapper(m.adversaire)}</span>
+                <th scope="col" class="jds-plus"><span class="hors-ecran">Masquer</span></th>
+                <th scope="col" class="jds-nom" ${triPar('nom')}>${boutonTri('nom', 'Joueur', 'nom')}</th>
+                <th scope="col">Poste</th>
+                <th scope="col" class="jds-total" ${triPar('total')}>${boutonTri('total', 'Total', 'total de minutes')}</th>
+                ${matchs.map((m, rang) => `
+                  <th scope="col" class="jds-minute${rang === 0 ? ' jds-dernier' : ''}" title="${echapper(`${m.adversaire} · ${m.competition ?? ''}`)}" ${rang === 0 ? triPar('dernier') : ''}>
+                    ${rang === 0 ? boutonTri('dernier', jourMois(m.date), 'minutes du dernier match') : jourMois(m.date)}<span>${echapper(m.adversaire)}</span>
                     ${m.controle ? '' : '<span class="jds-suivi">à vérifier</span>'}</th>`).join('')}
+                <th scope="col" class="jds-case">Écrit</th>
               </tr></thead>
-              <tbody>${lignes.map((ligne) => ligneJoueur(ligne, affiche, matchs)).join('')}</tbody>
+              ${lignes.map((ligne) => ligneJoueur(ligne, affiche, matchs)).join('')}
             </table>
             ${matchs.some((m) => !m.controle)
               ? `<p class="jds-discret">Minutes à vérifier : ${matchs.filter((m) => !m.controle)
                   .map((m) => `${jourMois(m.date)} ${echapper(m.adversaire)}`).join(', ')}.</p>`
               : ''}`}
+      ${masques.length
+        ? `<button type="button" class="jds-masques" data-jds-detail="${echapper(cleMasques)}"
+            aria-expanded="${etat.details.has(cleMasques)}">${masques.length} masqué${masques.length > 1 ? 's' : ''} ${SIGNES.deplier}</button>
+          ${etat.details.has(cleMasques)
+            ? `<ul class="jds-remettre">${masques.map(({ joueur }) => `
+                <li><span>${echapper(joueur.nom)}</span><button type="button" class="car-puce" data-jds-remettre="${echapper(joueur.id)}"
+                  aria-label="Remettre ${echapper(joueur.nom)} dans la liste">Remettre</button></li>`).join('')}</ul>` : ''}` : ''}
     </section>`;
 }
 
 const affichesChoisies = () => etat.affiches.filter((a) => etat.selection?.has(a.id));
 
-function outils() {
+// LE RÉCAP ET LE FILTRE NE FONT QU'UN : chaque équipe porte le nombre de messages
+// partis pour les matchs choisis, et la toucher n'affiche qu'elle.
+function recap() {
   const affiches = affichesChoisies();
   if (!affiches.length) return '';
-  const clubs = affiches.flatMap((a) => a.clubs.map((c) => c.nom));
-  if (etat.equipe && !clubs.includes(etat.equipe)) etat.equipe = '';
+  const clubs = affiches.flatMap((a) => a.clubs);
+  if (etat.equipe && !clubs.some((c) => c.nom === etat.equipe)) etat.equipe = '';
+  const envoyes = etat.choix.filter((c) => c.envoye_le).map(choixComplet)
+    .filter((c) => c && etat.selection.has(c.affiche.id));
+  const puce = (nom, contenu, compte, dit) => `
+    <button type="button" class="car-puce${nom === etat.equipe ? ' actif' : ''}" data-jds-equipe="${echapper(nom)}"
+      aria-pressed="${nom === etat.equipe}" title="${echapper(dit)}" aria-label="${echapper(dit)}, ${compte} message${compte > 1 ? 's' : ''} envoyé${compte > 1 ? 's' : ''}">
+      ${contenu}<strong>${compte}</strong></button>`;
+  const total = envoyes.length;
   return `
-    <div class="jds-outils">
-      <input type="search" class="jds-cherche" data-jds-cherche value="${echapper(etat.cherche)}"
-        placeholder="Chercher un joueur" aria-label="Chercher un joueur"
-        autocomplete="off" spellcheck="false">
+    <section class="jds-recap" aria-label="Messages envoyés">
+      <p role="status">${total
+        ? `<strong>${total}</strong> message${total > 1 ? 's' : ''} envoyé${total > 1 ? 's' : ''}`
+        : 'Tes messages envoyés se compteront ici'}</p>
       <div class="jds-puces" role="group" aria-label="Équipe">
-        ${['', ...clubs].map((nom) => `
-          <button type="button" class="car-puce${nom === etat.equipe ? ' actif' : ''}"
-            data-jds-equipe="${echapper(nom)}" aria-pressed="${nom === etat.equipe}">${nom ? echapper(nom) : 'Toutes'}</button>`).join('')}
+        ${puce('', 'Tous', total, 'Toutes les équipes')}
+        ${clubs.map((c) => puce(c.nom,
+          LOGOS_CLUBS[c.nom] ? `${ecusson(c.nom)}<span class="jds-puce-nom">${echapper(c.nom)}</span>` : echapper(c.nom),
+          envoyes.filter(({ joueur }) => joueur.piste_id === c.pisteId).length, c.nom)).join('')}
       </div>
-      <div class="jds-puces" role="group" aria-label="Trier par">
-        <span class="jds-discret">Trier</span>
-        ${Object.entries(TRIS).map(([cle, nom]) => `
-          <button type="button" class="car-puce${cle === etat.tri ? ' actif' : ''}"
-            data-jds-tri="${cle}" aria-pressed="${cle === etat.tri}">${nom}</button>`).join('')}
-      </div>
-    </div>`;
+    </section>`;
 }
 
-// --- Écrire aux joueurs cochés ---
-
-function carteContact({ choix, joueur, affiche }) {
-  const id = echapper(choix.id);
-  const cadre = (contenu) => `<li class="jds-carte${choix.envoye_le ? ' jds-parti' : ''}" data-jds-carte="${id}" tabindex="-1">${contenu}</li>`;
-  const club = affiche.clubs.find((c) => c.pisteId === joueur.piste_id);
-  const tete = `<div class="jds-carte-nom"><strong>${echapper(joueur.nom)}</strong>
-    <span class="jds-discret">${echapper(club?.nom ?? '')}</span></div>`;
-  // Coché majeur, puis une date de naissance corrigée : plus de message direct.
-  if (statutAge(joueur.date_naissance, affiche.date) !== 'majeur') {
-    return cadre(`${tete}<p class="jds-discret">Âge à vérifier, passer par le club.</p>`);
-  }
-  if (choix.envoye_le) {
-    return cadre(`${tete}<p class="jds-suivi">Message envoyé ${echapper(echeanceLisible(new Date(choix.envoye_le)))}</p>`);
-  }
-  const dernier = contactDe(joueur)?.date_dernier_envoi;
-  const adresse = adresseInstagram(joueur.instagram ?? '');
-  const nom = echapper(joueur.nom);
-  return cadre(`${tete}
-    ${dernier ? `<p class="jds-suivi">Déjà écrit ${echapper(echeanceLisible(depuisDateISO(dernier)))}</p>` : ''}
-    <div class="jds-gestes">
-      <button type="button" class="car-puce" data-jds-copier="${id}" aria-label="Copier le message pour ${nom}">Copier le message</button>
-      ${adresse
-        ? `<a class="car-puce" href="${echapper(adresse)}" target="_blank" rel="noopener noreferrer"
-            aria-label="Ouvrir l'Instagram de ${nom}">Ouvrir Instagram</a>`
-        : `<span class="jds-discret">Pas encore d'Instagram</span>`}
-      <button type="button" class="car-puce" data-jds-envoye="${id}" ${choix.enVol ? 'disabled' : ''}
-        aria-label="Message envoyé à ${nom}">Message envoyé</button>
-    </div>`);
-}
-
-// Un choix, avec son joueur et son affiche. Un joueur parti d'un club suivi, ou
-// une affiche passée, n'a plus de carte.
+// Un choix, avec son joueur et son affiche.
 function choixComplet(choix) {
   const joueur = etat.joueurs.find((j) => j.id === choix.joueur_id);
   const affiche = etat.affiches.find((a) => a.id === choix.match_id);
   return joueur && affiche ? { choix, joueur, affiche } : null;
-}
-
-function blocContacts() {
-  const cartes = etat.choix.map(choixComplet).filter(Boolean)
-    .sort((a, b) => Boolean(a.choix.envoye_le) - Boolean(b.choix.envoye_le)
-      || a.affiche.date.localeCompare(b.affiche.date) || a.joueur.nom.localeCompare(b.joueur.nom, 'fr'));
-  if (!cartes.length) return '';
-  const envoyes = cartes.filter(({ choix }) => choix.envoye_le).length;
-  const { affiche } = cartes[0];
-  const exemple = messagePour(modelePourJoueur(etat.modeles), {
-    adversaire: adversaireDe(cartes[0].joueur, affiche), dateMatch: affiche.date,
-  });
-  return `
-    <details class="jds-contacts" data-jds-contacts ${etat.contactsReplies ? '' : 'open'}>
-      <summary><span class="jds-contacts-titre">À contacter</span>
-        <span class="jds-discret">${cartes.length} joueur${cartes.length > 1 ? 's' : ''}${envoyes ? ` · ${envoyes} message${envoyes > 1 ? 's' : ''} envoyé${envoyes > 1 ? 's' : ''}` : ''}</span></summary>
-      <p class="jds-message">${echapper(exemple)}</p>
-      <p class="jds-discret">L'adversaire et le jour se remplissent pour chacun.
-        <a href="#yuno/messages">Modifier le modèle</a></p>
-      <ul class="jds-cartes">${cartes.map(carteContact).join('')}</ul>
-    </details>`;
 }
 
 const adversaireDe = (joueur, affiche) =>
@@ -594,26 +636,58 @@ const adversaireDe = (joueur, affiche) =>
 
 function listes() {
   const affiches = affichesChoisies();
-  if (!affiches.length) return `${blocContacts()}<p class="vide">Choisis une affiche pour voir ses joueurs.</p>`;
-  const choisis = new Set(
-    etat.choix.filter((c) => etat.affiches.some((a) => a.id === c.match_id)).map((c) => c.joueur_id),
-  ).size;
-  return `
-    <p class="jds-discret jds-compte-choisis" role="status">${choisis
-      ? `<span class="chiffre">${choisis}</span> joueur${choisis > 1 ? 's' : ''} à contacter cette semaine`
-      : 'Coche les joueurs que tu veux contacter'} · repère : 5 à 8</p>
-    ${blocContacts()}
-    ${affiches
-      .map((affiche) => ({ affiche, clubs: affiche.clubs.filter((c) => !etat.equipe || c.nom === etat.equipe) }))
-      .filter(({ clubs }) => clubs.length)
-      .map(({ affiche, clubs }) => `
-        <section class="jds-bloc">
-          <h2 class="jds-titre">${echapper(nomDe(affiche))}
-            <span class="jds-discret">${echapper(jourDuMatch(affiche.date))}</span></h2>
-          ${blocRecherche(affiche)}
-          ${clubs.map((club) => tableauEquipe(club, affiche)).join('')}
-        </section>`)
-      .join('')}`;
+  if (!affiches.length) return `<p class="vide">Choisis un match à l'étape 1 pour voir ses joueurs.</p>`;
+  return recap() + affiches
+    .map((affiche) => ({ affiche, clubs: affiche.clubs.filter((c) => !etat.equipe || c.nom === etat.equipe) }))
+    .filter(({ clubs }) => clubs.length)
+    .map(({ affiche, clubs }) => `
+      <section class="jds-bloc">
+        <div class="jds-tete"><h2 class="jds-titre">${echapper(nomDe(affiche))}
+          <span class="jds-discret">${echapper(jourDuMatch(affiche.date))}</span></h2>
+          ${gestesDeLaRecherche(affiche)}</div>
+        ${blocRecherche(affiche)}
+        <div class="jds-face">${clubs.map((club) => tableauEquipe(club, affiche)).join('')}</div>
+      </section>`)
+    .join('') + '<p class="jds-discret"><a href="#yuno/messages">Modifier le message</a></p>';
+}
+
+// --- Les étapes ---
+
+function ditDeLEtape(cle) {
+  if (cle === 'matchs') {
+    const n = affichesChoisies().length;
+    return n ? `${n} choisi${n > 1 ? 's' : ''}` : 'à choisir';
+  }
+  const n = etat.choix.filter((c) => c.envoye_le && etat.selection?.has(c.match_id)).length;
+  return n ? `${n} écrit${n > 1 ? 's' : ''}` : 'à contacter';
+}
+
+const rangDesEtapes = () => `
+  <nav class="jds-etapes" aria-label="Étapes">
+    ${Object.entries(ETAPES).map(([cle, nom], rang) => `
+      <button type="button" data-jds-etape="${cle}" ${cle === etat.etape ? 'aria-current="step"' : ''}>
+        <span class="jds-etape-nom">${rang + 1}. ${nom}</span>
+        <span class="jds-etape-dit" data-jds-dit="${cle}">${ditDeLEtape(cle)}</span></button>`).join('')}
+  </nav>`;
+
+const suite = () => (etat.etape === 'matchs'
+  ? `<button type="button" class="car-bouton-or" data-jds-etape="joueurs" ${affichesChoisies().length ? '' : 'disabled'}>Voir les joueurs</button>`
+  : '');
+
+// Les comptes du rang et le bouton de suite, sans toucher au reste.
+function mettreLesEtapesAJour() {
+  for (const el of hote?.querySelectorAll('[data-jds-dit]') ?? []) el.textContent = ditDeLEtape(el.dataset.jdsDit);
+  const bouton = hote?.querySelector('[data-jds-suite] button');
+  if (bouton) bouton.disabled = !affichesChoisies().length;
+}
+
+function allerA(etape) {
+  etat.etape = etape;
+  etat.collage = null;
+  garderLaReprise();
+  dessiner();
+  window.scrollTo(0, 0);
+  hote.querySelector(`.jds-etapes [data-jds-etape="${etape}"]`)?.focus({ preventScroll: true });
 }
 
 function dessiner() {
@@ -625,25 +699,35 @@ function dessiner() {
       : `<p class="vide" role="status">Chargement…</p>`;
     return;
   }
-  hote.innerHTML = etat.affiches.length
-    ? `<div data-jds-affiches>${blocAffiches()}</div><div data-jds-outils>${outils()}</div><div data-jds-listes>${listes()}</div>`
-    : `<p class="vide">Les prochaines affiches de tes clubs s'afficheront ici.</p>`;
+  if (!etat.affiches.length) {
+    hote.innerHTML = `<p class="vide">Les prochaines affiches de tes clubs s'afficheront ici.</p>`;
+    return;
+  }
+  const corps = etat.etape === 'matchs'
+    ? `<div data-jds-affiches>${blocAffiches()}</div>`
+    : `<div data-jds-listes>${listes()}</div>`;
+  hote.innerHTML = `${rangDesEtapes()}${corps}<div class="jds-suite" data-jds-suite>${suite()}</div>`;
 }
 
 // Un geste dans un tableau ne redessine que les tableaux : le champ de recherche
 // garde son curseur, et la page sa place.
 function dessinerLesListes() {
+  mettreLesEtapesAJour();
   const zone = hote?.querySelector('[data-jds-listes]');
-  if (!zone) return dessiner();
+  if (!zone) return;
   // Le focus revient sur le même contrôle : au clavier, cocher un joueur ne doit
   // pas renvoyer en haut de la page.
   const actif = zone.contains(document.activeElement) ? document.activeElement : null;
-  const cle = ['jdsChoisir', 'jdsColler', 'jdsConfirmer', 'jdsCopier', 'jdsEnvoye'].find((nom) => actif?.dataset[nom]);
+  const cle = ['jdsEnvoi', 'jdsColler', 'jdsConfirmer', 'jdsDetail', 'jdsChercher', 'jdsEquipe'].find((nom) => nom in (actif?.dataset ?? {}));
   const { jdsPour } = actif?.dataset ?? {};
   const valeur = cle ? actif.dataset[cle] : null;
   // Un résultat peut arriver pendant qu'on colle un compte : la saisie survit.
   const saisie = etat.collage ? zone.querySelector('[data-jds-collage] input') : null;
+  // La rangée des équipes garde sa place : toucher la dernière ne ramène pas au début.
+  const glisse = zone.querySelector('.jds-recap .jds-puces')?.scrollLeft ?? 0;
   zone.innerHTML = listes();
+  const rangee = zone.querySelector('.jds-recap .jds-puces');
+  if (rangee) rangee.scrollLeft = glisse;
   const champ = saisie && zone.querySelector('[data-jds-collage] input');
   if (champ && champ.closest('form').dataset.jdsCollage === saisie.closest('form')?.dataset.jdsCollage) {
     champ.value = saisie.value;
@@ -658,11 +742,11 @@ function dessinerLesListes() {
 // Ce que le suivi change : l'état d'une affiche en haut, sa section en dessous.
 function redessinerLeSuivi() {
   const zone = hote?.querySelector('[data-jds-affiches]');
-  if (!zone) return dessiner();
+  if (!zone) return dessinerLesListes();
   const match = zone.contains(document.activeElement) ? document.activeElement.dataset.jdsMatch : null;
   zone.innerHTML = blocAffiches();
   if (match) zone.querySelector(`[data-jds-match="${match}"]`)?.focus({ preventScroll: true });
-  dessinerLesListes();
+  mettreLesEtapesAJour();
 }
 
 function mettreLesDureesAJour() {
@@ -675,27 +759,17 @@ function mettreLesDureesAJour() {
 
 const retours = { rendre: dessinerLesListes, echouer: (texte) => messageCourt(texte) };
 
-function choisir(joueurId, matchId) {
-  const deja = choixDe(joueurId, matchId);
-  if (deja?.enVol) return;
-  if (deja) {
-    retirerAussitot(etat.choix, deja, () => api.retirerJoueurChoisi(deja.id), retours);
-  } else {
-    ajouterAussitot(etat.choix, { joueur_id: joueurId, match_id: matchId },
-      () => api.choisirJoueur(joueurId, matchId), retours);
-  }
-}
-
-async function copier(choixId) {
-  const complet = choixComplet(etat.choix.find((c) => c.id === choixId) ?? {});
-  if (!complet) return;
-  const { joueur, affiche } = complet;
+// LE MESSAGE EST LE MÊME POUR TOUTE UNE ÉQUIPE : il ne change que d'adversaire et
+// de jour. On le copie une fois, puis on ouvre les comptes un à un.
+async function copier(pisteId, matchId) {
+  const affiche = etat.affiches.find((a) => a.id === matchId);
+  if (!affiche) return;
   const texte = messagePour(modelePourJoueur(etat.modeles), {
-    adversaire: adversaireDe(joueur, affiche), dateMatch: affiche.date,
+    adversaire: adversaireDe({ piste_id: pisteId }, affiche), dateMatch: affiche.date,
   });
   try {
     await navigator.clipboard.writeText(texte);
-    messageCourt(`Message pour ${joueur.nom} copié.`);
+    messageCourt(`Message copié, pour les joueurs de ${affiche.clubs.find((c) => c.pisteId === pisteId).nom}.`);
   } catch (erreur) {
     console.error('Copie impossible', erreur);
     messageCourt("Le message n'a pas pu être copié.");
@@ -704,17 +778,22 @@ async function copier(choixId) {
 
 // L'ENVOI SE POSE D'ABORD, LE RÉSEAU SUIT : la base n'accepte la marque qu'une
 // fois, donc un double clic ou un second onglet ne comptent pas deux messages.
-async function noterEnvoye(choixId) {
-  const complet = choixComplet(etat.choix.find((c) => c.id === choixId) ?? {});
-  if (!complet || complet.choix.enVol || complet.choix.envoye_le) return;
-  const { choix, joueur, affiche } = complet;
+async function noterEnvoye(joueurId, matchId) {
+  let choix = choixDe(joueurId, matchId);
+  if (choix?.enVol || choix?.envoye_le) return;
+  const nouveau = !choix;
+  if (nouveau) {
+    choix = { joueur_id: joueurId, match_id: matchId };
+    etat.choix.push(choix);
+  }
+  const { joueur, affiche } = choixComplet(choix);
   choix.enVol = true;
   choix.envoye_le = new Date().toISOString();
   dessinerLesListes();
-  hote?.querySelector(`[data-jds-carte="${choixId}"]`)?.focus({ preventScroll: true });
 
   let marque = null;
   try {
+    if (nouveau) Object.assign(choix, { id: (await api.choisirJoueur(joueurId, matchId)).id });
     marque = await api.marquerEnvoye(choix.id);
     if (!marque) {
       messageCourt('Ce message était déjà noté.');
@@ -732,14 +811,50 @@ async function noterEnvoye(choixId) {
       joueur.contact_id = contact.id;
     }
     const { contact: aJour } = await api.enregistrerEnvoi({ contact, statut: statutApresEnvoi(contact.statut) });
+    // Ce qu'il était avant : décocher le rend tel quel.
+    choix.avant = { statut: contact.statut, date_dernier_envoi: contact.date_dernier_envoi };
     Object.assign(contact, aJour);
     surEnvoi();
     messageCourt(`Message à ${joueur.nom} noté dans ton réseau.`);
   } catch (erreur) {
+    if (erreur?.code === '23505') {
+      messageCourt('Ce joueur vient d’être noté depuis un autre écran.');
+      charger();
+      return;
+    }
     console.error('Envoi impossible à noter', erreur);
     choix.envoye_le = null;
     if (marque) await api.retirerLaMarque(choix.id).catch((souci) => console.error('Marque restée posée', souci));
+    if (!choix.id) etat.choix.splice(etat.choix.indexOf(choix), 1);
     messageCourt("L'envoi n'a pas pu être noté.");
+  } finally {
+    delete choix.enVol;
+    dessinerLesListes();
+  }
+}
+
+// Une case cochée par erreur se décoche : l'envoi quitte aussi le réseau.
+async function annulerEnvoi(joueurId, matchId) {
+  const choix = choixDe(joueurId, matchId);
+  if (!choix?.envoye_le || choix.enVol) return;
+  const { joueur } = choixComplet(choix);
+  const quand = choix.envoye_le;
+  choix.enVol = true;
+  choix.envoye_le = null;
+  dessinerLesListes();
+  try {
+    const contact = contactDe(joueur);
+    if (contact) {
+      Object.assign(contact, await api.retirerEnvoi({ contact, date: versDateISO(new Date(quand)), avant: choix.avant }));
+      delete choix.avant;
+      surEnvoi();
+    }
+    await api.retirerLaMarque(choix.id);
+    messageCourt(`Le message à ${joueur.nom} n'est plus noté.`);
+  } catch (erreur) {
+    console.error('Envoi impossible à retirer', erreur);
+    choix.envoye_le = quand;
+    messageCourt("Ça n'a pas pu être retiré.");
   } finally {
     delete choix.enVol;
     dessinerLesListes();
@@ -759,9 +874,21 @@ function auClic(evenement) {
   const cible = evenement.target.closest('button');
   if (!cible) return;
   const { dataset } = cible;
-  if ('jdsRecharger' in dataset) { etat.echec = false; dessiner(); charger(); }
-  else if (dataset.jdsCopier) copier(dataset.jdsCopier);
-  else if (dataset.jdsEnvoye) noterEnvoye(dataset.jdsEnvoye);
+  if (dataset.jdsEtape) allerA(dataset.jdsEtape);
+  else if (dataset.jdsDetail) {
+    if (!etat.details.delete(dataset.jdsDetail)) etat.details.add(dataset.jdsDetail);
+    else if (etat.collage === dataset.jdsDetail) etat.collage = null;
+    dessinerLesListes();
+  } else if ('jdsRecharger' in dataset) { etat.echec = false; dessiner(); charger(); }
+  else if (dataset.jdsCopier) copier(dataset.jdsCopier, dataset.jdsPour);
+  else if (dataset.jdsMasquer) {
+    const joueur = etat.joueurs.find((j) => j.id === dataset.jdsMasquer);
+    masquer(dataset.jdsMasquer, true);
+    messageAnnulable(`${joueur?.nom ?? 'Joueur'} masqué`, 5000, (e) => {
+      e.target.closest('.message-court')?.remove();
+      masquer(dataset.jdsMasquer, false);
+    });
+  } else if (dataset.jdsRemettre) masquer(dataset.jdsRemettre, false);
   else if (dataset.jdsChercher) {
     const affiche = etat.affiches.find((a) => a.id === dataset.jdsChercher);
     if (affiche) chercher(affiche);
@@ -769,14 +896,14 @@ function auClic(evenement) {
     etat.division = dataset.jdsDivision;
     dessiner();
     hote.querySelector(`[data-jds-division="${etat.division}"]`)?.focus();
-  } else if ('jdsEquipe' in dataset || dataset.jdsTri) {
-    if (dataset.jdsTri) etat.tri = dataset.jdsTri;
-    else etat.equipe = dataset.jdsEquipe;
-    // Les puces changent d'état sans se redessiner : le focus reste dessus.
-    for (const puce of cible.parentElement.querySelectorAll('.car-puce')) {
-      puce.classList.toggle('actif', puce === cible);
-      puce.setAttribute('aria-pressed', String(puce === cible));
-    }
+  } else if (dataset.jdsTri) {
+    // Un en-tête par équipe : le focus revient sur celui qu'on a touché.
+    const rang = [...hote.querySelectorAll('[data-jds-tri]')].indexOf(cible);
+    etat.tri = dataset.jdsTri;
+    dessinerLesListes();
+    hote.querySelectorAll('[data-jds-tri]')[rang]?.focus({ preventScroll: true });
+  } else if ('jdsEquipe' in dataset) {
+    etat.equipe = dataset.jdsEquipe;
     dessinerLesListes();
   } else if (dataset.jdsColler) {
     etat.collage = dataset.jdsColler;
@@ -803,9 +930,9 @@ function auChangement(evenement) {
   if (dataset.jdsMatch) {
     if (checked) etat.selection.add(dataset.jdsMatch);
     else etat.selection.delete(dataset.jdsMatch);
-    hote.querySelector('[data-jds-outils]').innerHTML = outils();
-    dessinerLesListes();
-  } else if (dataset.jdsChoisir) choisir(dataset.jdsChoisir, dataset.jdsPour);
+    garderLaReprise();
+    mettreLesEtapesAJour();
+  } else if (dataset.jdsEnvoi) (checked ? noterEnvoye : annulerEnvoi)(dataset.jdsEnvoi, dataset.jdsPour);
 }
 
 function aLEnvoi(evenement) {
@@ -826,15 +953,7 @@ function aLEnvoi(evenement) {
 }
 
 function aLaSaisie(evenement) {
-  if ('jdsCherche' in evenement.target.dataset) {
-    etat.cherche = evenement.target.value;
-    dessinerLesListes();
-  } else evenement.target.setCustomValidity?.('');
-}
-
-// `toggle` ne remonte pas : on l'attrape en capture. Le pli survit aux redessins.
-function auPli(evenement) {
-  if ('jdsContacts' in evenement.target.dataset) etat.contactsReplies = !evenement.target.open;
+  evenement.target.setCustomValidity?.('');
 }
 
 function auClavier(evenement) {
@@ -863,7 +982,6 @@ export default {
     hote.addEventListener('submit', aLEnvoi);
     hote.addEventListener('input', aLaSaisie);
     hote.addEventListener('keydown', auClavier);
-    hote.addEventListener('toggle', auPli, true);
     dessiner();
     if (Date.now() - etat.chargeLe > RELIRE_APRES_MS) charger();
     else programmerLeSuivi();
